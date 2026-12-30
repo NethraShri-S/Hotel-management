@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OTA Consistency Monitor</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Hotel data operations</p>
+        <h1>OTA Consistency Monitor</h1>
+        <p class="subheading">Review extracted room data, comparisons, and open discrepancies.</p>
+      </div>
+      <div class="top-actions">
+        <span id="connectionStatus" class="connection-pill">Checking database…</span>
+        <button id="refreshButton" class="button button-secondary" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="summary-grid" aria-label="Dashboard overview">
+        <article class="summary-card"><span>Properties</span><strong id="totalProperties">—</strong></article>
+        <article class="summary-card"><span>Connected OTAs</span><strong id="connectedOtas">—</strong></article>
+        <article class="summary-card"><span>Latest room types</span><strong id="totalRooms">—</strong></article>
+        <article class="summary-card"><span>Matched attributes</span><strong id="matchedAttributes">—</strong></article>
+        <article class="summary-card summary-card-warn"><span>Mismatches</span><strong id="mismatches">—</strong></article>
+        <article class="summary-card summary-card-warn"><span>Open alerts</span><strong id="openAlerts">—</strong></article>
+      </section>
+
+      <section class="panel comparison-panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Rule based comparison</p>
+            <h2>Room comparison</h2>
+          </div>
+          <div class="run-controls">
+            <label class="check-label"><input id="compareInventory" type="checkbox"> Compare inventory</label>
+            <button id="runComparisonButton" class="button" type="button">Run comparison</button>
+          </div>
+        </div>
+        <p id="comparisonMessage" class="message" role="status"></p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Room</th><th>Attribute</th><th>Available OTA values</th><th>Status</th><th>Compared</th></tr></thead>
+            <tbody id="comparisonRows"><tr><td colspan="5" class="empty-cell">Loading comparisons…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="two-column">
+        <section class="panel">
+          <div class="section-heading"><div><p class="eyebrow">Follow-up</p><h2>Alerts</h2></div><span id="alertCount" class="count-chip">0</span></div>
+          <div id="alertsList" class="alerts-list"><p class="empty-state">Loading alerts…</p></div>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading"><div><p class="eyebrow">Latest successful imports</p><h2>Extraction status</h2></div></div>
+          <div id="extractionList" class="extraction-list"><p class="empty-state">Loading extraction runs…</p></div>
+        </section>
+      </div>
+
+      <section class="panel mapping-panel">
+        <div class="section-heading">
+          <div><p class="eyebrow">Human reviewed</p><h2>Room mapping</h2></div>
+        </div>
+        <p class="helper-text">Unmapped OTA rooms can be linked to an internal room identity. Suggestions use room-name overlap and available guest capacities; saving a mapping is a manual action.</p>
+        <div id="mappingList" class="mapping-list"><p class="empty-state">Loading room mappings…</p></div>
+      </section>
+    </main>
+    <footer>Data is read from PostgreSQL. This dashboard does not edit OTA listings.</footer>
+    <script src="/script.js" defer></script>
+  </body>
+</html>

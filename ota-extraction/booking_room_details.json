@@ -1,0 +1,117 @@
+{
+  "ota": "Booking.com",
+  "pageTitle": "Miami River Inn ·",
+  "extractedAt": "2026-12-30T13:14:37.216Z",
+  "totalRoomsFound": 9,
+  "rooms": [
+    {
+      "roomName": "Small Room Shared Bathroom",
+      "details": [
+        "(469083401)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 18",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Standard Queen Room",
+      "details": [
+        "(469083405)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 14",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Two-Bedroom Apartment",
+      "details": [
+        "(469083406)",
+        "Maximum guests: 4 guests",
+        "Maximum adults: 4 adults",
+        "Maximum children: 3 children",
+        "Max. infants: 3 infants",
+        "Number of this type: 6",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "One-Bedroom Apartment",
+      "details": [
+        "(469083411)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 4",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Suite",
+      "details": [
+        "(469083412)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 5",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Premium",
+      "details": [
+        "(469083413)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 6",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Standard Plus",
+      "details": [
+        "(469083422)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 6",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "Deluxe",
+      "details": [
+        "(469083424)",
+        "Maximum guests: 2 guests",
+        "Maximum adults: 2 adults",
+        "Maximum children: 1 child",
+        "Max. infants: 1 infant",
+        "Number of this type: 12",
+        "Edit Delete Upload photos"
+      ]
+    },
+    {
+      "roomName": "3 Bedroom Suite",
+      "details": [
+        "Forgot to add a photo? Add up to 4 so guests know what to expect",
+        "(469083425)",
+        "Maximum guests: 6 guests",
+        "Maximum adults: 6 adults",
+        "Maximum children: 5 children",
+        "Max. infants: 5 infants",
+        "Number of this type: 7",
+        "Edit Delete Upload photos"
+      ]
+    }
+  ]
+}
