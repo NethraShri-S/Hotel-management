@@ -16,7 +16,8 @@
     "db:verify-ingestion": "node database/verifyIngestion.js",
     "start": "node backend/server.js",
     "db:demo-alert": "node database/createAlertDemo.js",
-    "extract:property": "node backend/extractPropertyData.js"
+    "extract:property": "node backend/extractPropertyData.js",
+    "analytics:collect": "node collect_analytics.js"
   },
   "keywords": [],
   "author": "",

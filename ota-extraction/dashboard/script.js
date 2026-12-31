@@ -19,6 +19,8 @@ const state = {
   health: null,
   bookingConsistency: null,
   bookingCategory: 'ALL',
+  expandedOta: 'Booking.com',
+  expandedCategory: null,
   alertMode: 'ota-list',
   roomsView: 'cards',
   cmpMode: 'matrix',
@@ -98,6 +100,7 @@ function switchTab(tab) {
   $$('.nav-tab').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
   $$('.view-section').forEach((sec) => sec.classList.toggle('active', sec.id === `view-${tab}`));
   if (tab === 'alerts') renderBookingAlertsLanding();
+  if (tab === 'analytics') renderAnalyticsView();
   if (window.location.hash !== `#${tab}`) {
     history.replaceState(null, '', `#${tab}`);
   }
@@ -109,7 +112,7 @@ async function loadAllData() {
     const [
       health, summary, properties, otas, roomsData,
       references, matrix, comparisons, alerts, updates,
-      extractionsHistory, scheduler, rules, bookingConsistency,
+      extractionsHistory, scheduler, rules, bookingConsistency, analyticsData,
     ] = await Promise.all([
       api('/api/health'),
       api('/api/dashboard/summary'),
@@ -125,12 +128,13 @@ async function loadAllData() {
       api('/api/scheduler'),
       api('/api/rules'),
       api('/api/booking-com/consistency'),
+      api('/api/dashboard/analytics?ota=Booking.com'),
     ]);
 
     Object.assign(state, {
       health, summary, properties, otas, roomsData,
       references, matrix, comparisons, alerts, updates,
-      extractionsHistory, scheduler, rules, bookingConsistency,
+      extractionsHistory, scheduler, rules, bookingConsistency, analyticsData,
     });
 
     const propertyName = properties[0]?.property_name || 'Miami River Inn';
@@ -176,12 +180,99 @@ function populateFilterDropdowns() {
   });
 }
 
+function analyticsUnavailable(element, message = 'Not available from the connected data source yet.') {
+  element.innerHTML = `<div class="analytics-empty">${esc(message)}</div>`;
+}
+
+function analyticsTable(element, rows, columns) {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    analyticsUnavailable(element);
+    return;
+  }
+  element.innerHTML = `<div class="analytics-table-wrap"><table><thead><tr>${columns.map((column) => `<th>${esc(column.label)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((column) => `<td>${esc(row[column.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function formatAnalyticsDate(value) {
+  if (!value) return 'Never';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+async function renderAnalyticsView() {
+  try {
+    const ota = $('#otaFilter')?.value || 'Booking.com';
+    const result = ota === 'Booking.com'
+      ? (state.analyticsData || await api('/api/dashboard/analytics?ota=Booking.com'))
+      : null;
+    if (!result) return;
+
+    const payload = result.snapshot?.payload || null;
+    const counts = result.counts || {};
+    const count = (...statuses) => statuses.reduce((total, status) => total + Number(counts[status] || 0), 0);
+
+    $('#analyticsMeta').textContent = [
+      `Analytics last pulled: ${formatAnalyticsDate(result.snapshot?.captured_at)}`,
+      `Room data last checked: ${formatAnalyticsDate(result.roomDataAt)}`,
+      payload?.dataFrom ? `Data available from ${payload.dataFrom}` : 'Data availability start date: unavailable',
+    ].join(' · ');
+
+    $('#analyticsCounts').innerHTML = [
+      ['Open', count('OPEN')],
+      ['Under review', count('UNDER_REVIEW', 'UPDATE_REQUESTED')],
+      ['Resolved', count('RESOLVED')],
+    ].map(([label, value]) => `<div class="analytics-count"><span>${esc(label)}</span><strong>${value}</strong></div>`).join('');
+
+    analyticsTable($('#analyticsRecentAlerts'), result.recent || [], [
+      { key: 'room_name', label: 'Room' },
+      { key: 'attribute_name', label: 'Attribute' },
+      { key: 'reference_value', label: 'Central reference' },
+      { key: 'detected_value', label: 'OTA value' },
+      { key: 'status', label: 'Status' },
+      { key: 'updated_at', label: 'Last updated' },
+    ]);
+
+    analyticsTable($('#analyticsPerformance'), payload?.overview, [
+      { key: 'label', label: 'Metric' },
+      { key: 'past', label: 'Past 365 days' },
+      { key: 'pastLastYear', label: 'Past 365 days · last year' },
+      { key: 'next', label: 'Next 365 days' },
+      { key: 'nextLastYear', label: 'Next 365 days · last year' },
+    ]);
+    analyticsTable($('#analyticsPace'), payload?.pace, [
+      { key: 'month', label: 'Month' },
+      { key: 'roomNights', label: 'Room nights' },
+      { key: 'adr', label: 'ADR' },
+      { key: 'roomNightsLastYear', label: 'Room nights · last year' },
+      { key: 'adrLastYear', label: 'ADR · last year' },
+    ]);
+    analyticsTable($('#analyticsSales'), payload?.sales, [
+      { key: 'label', label: 'Metric' },
+      { key: 'value', label: 'Value' },
+      { key: 'lastYear', label: 'Last year' },
+    ]);
+    analyticsTable($('#analyticsBookerInsights'), payload?.bookerInsights, [
+      { key: 'country', label: 'Country' },
+      { key: 'reservations', label: 'Reservations' },
+    ]);
+    analyticsTable($('#analyticsBookingWindow'), payload?.bookingWindow, [
+      { key: 'window', label: 'Booking window' },
+      { key: 'reservations', label: 'Reservations' },
+    ]);
+
+    const demandRows = Array.isArray(payload?.demand) ? payload.demand.map((insight) => ({ insight })) : [];
+    analyticsTable($('#analyticsDemand'), demandRows, [{ key: 'insight', label: 'Insight' }]);
+  } catch (error) {
+    $('#analyticsLoadError').textContent = `Analytics could not load: ${error.message}`;
+  }
+}
+
 function renderAll() {
   renderHeader();
   renderHome();
   renderRoomsView();
   renderComparisonView();
   renderBookingAlertsLanding();
+  renderAnalyticsView();
   renderMappingView();
   renderExtractionsView();
   renderRulesView();
@@ -219,6 +310,8 @@ function renderHome() {
   $('#miniRefs').textContent = `${s.approved_references ?? 0}/${s.total_canonical_rooms ?? 0}`;
   $('#miniFailed').textContent = s.failed_extractions ?? 0;
   $('#miniLastRun').textContent = fmtDate(s.last_successful_extraction);
+
+  renderOtaOverviewCards();
   $('#miniNextRun').textContent = s.scheduler_enabled ? fmtDate(s.next_scheduled_extraction) : 'Paused';
 
   // Baseline approval banner
@@ -457,22 +550,233 @@ function renderBookingAlertsLanding() {
   $('#bookingAlertDetail').style.display = state.alertMode === 'booking-detail' ? 'block' : 'none';
 
   if (!data) return;
-  $('#bookingLandingProperty').textContent = data.propertyName || 'Property unavailable';
+  renderOtaOverviewCards();
+  renderOtaAlertLanding();
+  const bookingLandingProperty = $('#bookingLandingProperty');
+  if (bookingLandingProperty) bookingLandingProperty.textContent = data.propertyName || 'Property unavailable';
   const openCount = Number(data.overview?.inProgress || 0) + Number(data.overview?.missing || 0);
-  $('#bookingLandingCount').textContent = `${openCount} open item${openCount === 1 ? '' : 's'}`;
-  if (state.alertMode === 'booking-detail') renderBookingConsistencyView();
+  const bookingLandingCount = $('#bookingLandingCount');
+  if (bookingLandingCount) bookingLandingCount.textContent = `${openCount} open item${openCount === 1 ? '' : 's'}`;
+  if (state.alertMode === 'booking-detail') {
+    renderOtaPlatformSections();
+    renderBookingConsistencyView();
+  }
+}
+
+function renderOtaAlertLanding() {
+  const container = $('#bookingOtaListContainer');
+  if (!container) return;
+  const configured = (state.otas || []).map((ota) => ota.ota_name);
+  const otaNames = ['Booking.com', 'Agoda', 'Expedia'];
+  const openCount = Number(state.bookingConsistency?.overview?.inProgress || 0)
+    + Number(state.bookingConsistency?.overview?.missing || 0);
+
+  container.innerHTML = otaNames.map((otaName) => {
+    const connected = configured.some((name) => String(name).toLowerCase() === otaName.toLowerCase());
+    const count = otaName === 'Booking.com' ? openCount : 0;
+    return `<button class="booking-ota-entry ota-alert-entry ${connected ? '' : 'ota-alert-entry-muted'}" type="button" data-alert-ota="${esc(otaName)}" ${connected ? '' : 'disabled'}>
+      <span class="ota-mark">${esc(otaInitial(otaName))}</span>
+      <span class="booking-ota-entry-text">
+        <strong>${esc(otaName)}</strong>
+        <small>${connected ? esc(state.bookingConsistency?.propertyName || 'Property unavailable') : 'Not integrated'}</small>
+      </span>
+      <span class="booking-ota-count">${connected ? `${count} open item${count === 1 ? '' : 's'}` : 'Not available'}</span>
+    </button>`;
+  }).join('');
+
+  $$('.ota-alert-entry[data-alert-ota="Booking.com"]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.alertMode = 'booking-detail';
+      state.expandedOta = 'Booking.com';
+      history.replaceState(null, '', '#alerts/booking-com');
+      renderBookingAlertsLanding();
+    });
+  });
 }
 
 function bookingStatusLabel(status) {
   if (status === 'IN_PROGRESS') return 'In progress';
   if (status === 'MISSING') return 'Missing';
+  if (status === 'NOT_INTEGRATED') return 'Not integrated';
   if (status === 'VERIFIED') return 'Verified';
   return status;
+}
+
+function otaStatusCounts(otaName) {
+  if (otaName !== 'Booking.com' || !state.bookingConsistency) {
+    return { verified: 0, mismatches: 0, missing: 0, updateRequired: 0, notIntegrated: 1 };
+  }
+  const categories = state.bookingConsistency.categories || [];
+  return {
+    verified: categories.filter((item) => item.status === 'VERIFIED').length,
+    mismatches: (state.bookingConsistency.records || []).filter((item) => item.status === 'IN_PROGRESS').length,
+    missing: categories.filter((item) => item.status === 'MISSING').length,
+    updateRequired: (state.bookingConsistency.records || []).filter((item) => item.status === 'IN_PROGRESS').length,
+    notIntegrated: 0,
+  };
+}
+
+function otaInitial(otaName) {
+  const name = String(otaName || '').toLowerCase();
+  if (name.includes('booking')) return 'B';
+  if (name.includes('agoda')) return 'A';
+  if (name.includes('expedia')) return 'E';
+  return String(otaName || 'OTA').trim().charAt(0).toUpperCase();
+}
+
+function renderOtaOverviewCards() {
+  const container = $('#otaOverviewCards');
+  if (!container) return;
+  const configured = (state.otas || []).map((ota) => ota.ota_name);
+  const desired = ['Booking.com', 'Agoda', 'Expedia'];
+  const otaNames = [...new Set([...configured, ...desired])];
+
+  container.innerHTML = otaNames.map((otaName) => {
+    const counts = otaStatusCounts(otaName);
+    const configuredOta = configured.some((name) => String(name).toLowerCase() === otaName.toLowerCase());
+    const statusText = configuredOta ? 'Connected' : 'Not integrated';
+    return `<button class="ota-overview-card ${configuredOta ? 'connected' : 'not-integrated'}" type="button" data-ota-card="${esc(otaName)}">
+      <span class="ota-card-head">
+        <span class="ota-card-mark">${esc(otaInitial(otaName))}</span>
+        <span><strong>${esc(otaName)}</strong><small>${esc(statusText)}</small></span>
+      </span>
+      <span class="ota-card-counts">
+        <span><strong>${counts.verified}</strong><small>Verified</small></span>
+        <span><strong>${counts.mismatches}</strong><small>Mismatch</small></span>
+        <span><strong>${counts.missing}</strong><small>Missing</small></span>
+      </span>
+    </button>`;
+  }).join('');
+
+  $$('.ota-overview-card').forEach((card) => card.addEventListener('click', () => {
+    state.expandedOta = card.dataset.otaCard;
+    state.activeTab = 'alerts';
+    switchTab('alerts');
+    renderOtaPlatformSections();
+  }));
+}
+
+function renderOtaPlatformSections() {
+  const container = $('#otaPlatformSections');
+  if (!container) return;
+  const configured = (state.otas || []).map((ota) => ota.ota_name);
+  const desired = state.alertMode === 'booking-detail'
+    ? ['Booking.com']
+    : [...new Set(['Booking.com', 'Agoda', 'Expedia', ...configured])];
+
+  container.innerHTML = desired.map((otaName) => {
+    const isConfigured = configured.some((name) => String(name).toLowerCase() === otaName.toLowerCase());
+    const expanded = otaName === 'Booking.com' ? true : state.expandedOta === otaName;
+    const data = otaName === 'Booking.com' ? state.bookingConsistency : null;
+
+    let issueCategories = [];
+    if (isConfigured && data && otaName === 'Booking.com') {
+      const recordsByCategory = new Map();
+      for (const record of data.records || []) {
+        if (!['IN_PROGRESS', 'MISSING'].includes(record.status)) continue;
+        const categoryName = record.category || 'Other information';
+        if (!recordsByCategory.has(categoryName)) recordsByCategory.set(categoryName, []);
+        recordsByCategory.get(categoryName).push(record);
+      }
+
+      issueCategories = (data.categories || [])
+        .filter((category) => !['Property Page Score', 'VAT/Tax/Charges', 'VAT', 'Tax'].includes(category.name))
+        .map((category) => ({
+          ...category,
+          issueRecords: recordsByCategory.get(category.name) || [],
+        }))
+        .filter((category) => category.status === 'MISSING' || recordsByCategory.has(category.name)
+          || ['Photos', 'General information and property status', 'Property policies', 'Reservation policies', 'Facilities and services', 'Room details', 'Room amenities'].includes(category.name))
+        .filter((category) => category.status !== 'NOT_INTEGRATED');
+    }
+
+    const moduleNames = otaName === 'Booking.com'
+      ? [
+          'General information and property status',
+          'Property policies',
+          'Reservation policies',
+          'Facilities and services',
+          'Room details',
+          'Room amenities',
+          'Photos',
+        ]
+      : [];
+
+    if (otaName === 'Booking.com') {
+      issueCategories = moduleNames.map((name) => {
+        const found = issueCategories.find((category) => category.name === name);
+        if (found) return found;
+        return { name, status: 'VERIFIED', itemCount: 0, details: [], issueRecords: [] };
+      });
+    }
+
+    const mismatchCount = issueCategories.filter((category) =>
+      category.status === 'MISSING' || category.status === 'IN_PROGRESS' || (category.issueRecords || []).length > 0
+    ).length;
+    const categoryRows = isConfigured
+      ? (issueCategories.length
+          ? issueCategories.map((category) => {
+              const hasMismatch = category.status === 'MISSING'
+                || category.status === 'IN_PROGRESS'
+                || (category.issueRecords || []).length > 0;
+
+              return `<div class="ota-category-row-wrap">
+                <div class="ota-category-row ota-module-row">
+                  <span class="module-name-wrap">
+                    ${hasMismatch
+                      ? '<span class="module-status-icon mismatch-icon" aria-label="Mismatch">×</span>'
+                      : '<span class="module-status-icon verified-icon" aria-label="No mismatch">✓</span>'}
+                    <span>${esc(category.name === 'General information and property status' ? 'General info & property status' : category.name)}</span>
+                  </span>
+                  <span class="ota-category-actions">
+                    ${hasMismatch
+                      ? `<span class="ota-status-text ota-status-mismatch">Mismatch</span>`
+                      : `<span class="ota-status-text ota-status-ok">No mismatch</span>`}
+                  </span>
+                </div>
+              </div>`;
+            }).join('')
+          : `<div class="ota-no-inconsistencies"><strong>No inconsistencies</strong><p>No mismatches or missing information is recorded for this OTA.</p></div>`)
+      : `<div class="ota-not-integrated"><span>Not integrated</span><p>There is no extracted data or comparison source for ${esc(otaName)} yet.</p></div>`;
+
+    return `<article class="ota-platform-card ${expanded ? 'expanded' : ''}">
+      <button class="ota-platform-toggle" type="button" data-ota-toggle="${esc(otaName)}">
+        <span class="ota-card-mark">${esc(otaInitial(otaName))}</span>
+        <span class="ota-platform-name">
+          <strong>${esc(otaName)}</strong>
+          <small>${isConfigured ? `${mismatchCount} mismatch${mismatchCount === 1 ? '' : 'es'}` : 'Not integrated'}</small>
+        </span>
+        <span class="ota-platform-chevron">${expanded ? '−' : '+'}</span>
+      </button>
+      ${expanded ? `<div class="ota-platform-body">${categoryRows}</div>` : ''}
+    </article>`;
+  }).join('');
+
+  $$('.ota-platform-toggle').forEach((button) => button.addEventListener('click', () => {
+    if (button.dataset.otaToggle === 'Booking.com') {
+      state.expandedOta = 'Booking.com';
+    } else {
+      state.expandedOta = state.expandedOta === button.dataset.otaToggle ? null : button.dataset.otaToggle;
+    }
+    renderOtaPlatformSections();
+  }));
+  // Strict OTA detail view: module rows are status-only and do not expand.
 }
 
 function renderBookingConsistencyView() {
   const data = state.bookingConsistency;
   if (!data) return;
+
+  // Strict OTA detail mode renders only module status rows.
+  const propertyName = $('#bookingPropertyName');
+  if (propertyName) propertyName.textContent = data.propertyName || 'Property unavailable';
+  const strictStatusEl = $('#bookingMonitoringStatus');
+  if (strictStatusEl) {
+    strictStatusEl.className = 'monitoring-status';
+    const labels = { MONITORING: 'Monitoring', PARTIAL_EXTRACTION: 'Partial extraction', EXTRACTION_FAILED: 'Extraction failed', NO_EXTRACTION: 'No successful extraction', NOT_CONFIGURED: 'Not configured' };
+    strictStatusEl.textContent = labels[data.monitoringStatus] || data.monitoringStatus;
+  }
+  return;
 
   $('#bookingPropertyName').textContent = data.propertyName || 'Property unavailable';
   $('#bookingLastExtraction').textContent = fmtDate(data.lastSuccessfulExtraction);
@@ -559,7 +863,12 @@ function renderBookingConsistencyView() {
         <span class="booking-status status-${esc(String(category.status).toLowerCase())}">${esc(bookingStatusLabel(category.status))}</span>
       </div>
       ${category.details.length
-        ? `<div class="category-detail-list">${category.details.slice(0, 20).map((detail) => `<div><span>${esc(detail.label)}</span><strong>${esc(fmtVal(detail.value))}</strong></div>`).join('')}</div>`
+        ? `<div class="comparison-column-head"><span>Information field</span><span>Booking.com extraction</span><span>Central database</span></div>
+           <div class="category-detail-list">${category.details.map((detail) => `<div>
+              <span class="comparison-field">${esc(detail.label)}</span>
+              <strong class="comparison-source">${esc(fmtVal(detail.otaValue ?? detail.value))}</strong>
+              <strong class="comparison-central">${esc(fmtVal(detail.databaseValue ?? detail.value))}</strong>
+            </div>`).join('')}</div>`
         : '<p class="booking-empty-detail">This information is not currently extracted or stored by the Booking.com integration.</p>'}`;
   } else {
     categoryDetail.style.display = 'none';
@@ -790,6 +1099,8 @@ async function approveBaseline() {
 function wireEvents() {
   // Navigation tabs
   $$('.nav-tab').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+  $('#otaFilter')?.addEventListener('change', renderAnalyticsView);
+  $('#analyticsViewAlertsBtn')?.addEventListener('click', () => switchTab('alerts'));
   document.body.addEventListener('click', (e) => {
     const goto = e.target.closest('[data-goto]');
     if (goto) switchTab(goto.dataset.goto);
@@ -846,15 +1157,24 @@ function wireEvents() {
   $('#cmpFilterSearch').addEventListener('input', renderComparisonView);
 
   // Booking.com OTA navigation and status filters
-  $('#backToOtaListBtn').addEventListener('click', () => {
-    state.alertMode = 'ota-list';
-    renderBookingAlertsLanding();
-  });
-  $('#openBookingAlertsBtn').addEventListener('click', () => {
-    state.alertMode = 'booking-detail';
-    renderBookingAlertsLanding();
-  });
-  $('#bookingStatusFilter').addEventListener('change', renderBookingConsistencyView);
+  const backToOtaListBtn = $('#backToOtaListBtn');
+  if (backToOtaListBtn) {
+    backToOtaListBtn.addEventListener('click', () => {
+      state.alertMode = 'ota-list';
+      history.replaceState(null, '', '#alerts');
+      renderBookingAlertsLanding();
+    });
+  }
+  const openBookingAlertsBtn = $('#openBookingAlertsBtn');
+  if (openBookingAlertsBtn) {
+    openBookingAlertsBtn.addEventListener('click', () => {
+      state.alertMode = 'booking-detail';
+      history.replaceState(null, '', '#alerts/booking-com');
+      renderBookingAlertsLanding();
+    });
+  }
+  const bookingStatusFilter = $('#bookingStatusFilter');
+  if (bookingStatusFilter) bookingStatusFilter.addEventListener('change', renderBookingConsistencyView);
 
   // Import saved JSON backup
   $('#importBackupJsonBtn').addEventListener('click', async () => {
@@ -1123,7 +1443,7 @@ function wireEvents() {
 
   // Honor initial URL hash
   const initial = window.location.hash.replace('#', '');
-  if (['home', 'alerts'].includes(initial)) {
+  if (['home', 'analytics', 'alerts'].includes(initial)) {
     switchTab(initial);
   }
 }

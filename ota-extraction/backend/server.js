@@ -605,6 +605,7 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
       FROM extraction_runs
      WHERE ota_id = $1
        AND ($2::bigint IS NULL OR property_id = $2)
+       AND extraction_status = 'SUCCESS'
      ORDER BY extracted_at DESC, extraction_id DESC
      LIMIT 1
   `, [otaId, propertyId]);
@@ -686,6 +687,257 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
      ORDER BY r.room_name, r.room_id
   `, [otaId, propertyId]);
 
+  const propertyExtractionResult = await pool.query(`
+    SELECT extraction_id, extracted_at, raw_payload
+      FROM extraction_runs
+     WHERE ota_id = $1
+       AND property_id = $2
+       AND dataset_type = 'PROPERTY_DATA'
+       AND extraction_status = 'SUCCESS'
+     ORDER BY extracted_at DESC, extraction_id DESC
+     LIMIT 1
+  `, [otaId, propertyId]);
+
+  const propertyExtraction = propertyExtractionResult.rows[0] || null;
+  let sourcePayload = propertyExtraction?.raw_payload || {};
+  const jsonPayloadPath = path.resolve(__dirname, '..', 'data', 'extractions', 'booking_property_data.json');
+  if ((!Array.isArray(sourcePayload.roomAmenities) || sourcePayload.roomAmenities.length === 0
+    || !Array.isArray(sourcePayload.facilities) || sourcePayload.facilities.length === 0)
+    && fs.existsSync(jsonPayloadPath)) {
+    try {
+      sourcePayload = JSON.parse(fs.readFileSync(
+        path.resolve(__dirname, '..', 'data', 'extractions', 'booking_property_data.json'),
+        'utf8'
+      ));
+    } catch (_error) {
+      sourcePayload = {};
+    }
+  }
+
+  const [profileResult, amenitiesResult, facilitiesResult, propertyPoliciesResult,
+    reservationPoliciesResult, descriptionsResult] = await Promise.all([
+    pool.query(`
+      SELECT * FROM property_profiles
+       WHERE property_id = $1 AND ota_id = $2
+       ORDER BY extracted_at DESC, profile_id DESC LIMIT 1
+    `, [propertyId, otaId]),
+    pool.query(`
+      SELECT amenity_id, room_id, external_room_id, room_name, category,
+             amenity_name, available, raw_text
+        FROM room_amenities
+       WHERE property_id = $1 AND ota_id = $2
+       ORDER BY category, amenity_name
+    `, [propertyId, otaId]),
+    pool.query(`
+      SELECT facility_id, category, facility_name, available, details
+        FROM property_facilities
+       WHERE property_id = $1 AND ota_id = $2
+       ORDER BY category, facility_name
+    `, [propertyId, otaId]),
+    pool.query(`
+      SELECT policy_id, policy_category, policy_name, policy_value
+        FROM property_policies
+       WHERE property_id = $1 AND ota_id = $2 AND policy_scope = 'PROPERTY'
+       ORDER BY policy_category, policy_name
+    `, [propertyId, otaId]),
+    pool.query(`
+      SELECT policy_id, policy_category, policy_name, policy_value
+        FROM property_policies
+       WHERE property_id = $1 AND ota_id = $2 AND policy_scope = 'RESERVATION'
+       ORDER BY policy_category, policy_name
+    `, [propertyId, otaId]),
+    pool.query(`
+      SELECT description_id, description_scope, external_room_id, room_name,
+             language, description_title, description_text, extracted_at
+        FROM ota_public_descriptions
+       WHERE property_id = $1 AND ota_id = $2
+       ORDER BY description_scope, room_name, description_title
+    `, [propertyId, otaId]),
+  ]);
+
+  const valueKey = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const valuesEqual = (left, right) => valueKey(left) === valueKey(right);
+  const sourceGeneral = sourcePayload.generalInfo || {};
+  const profile = profileResult.rows[0] || null;
+  const dbAmenities = amenitiesResult.rows;
+  const dbFacilities = facilitiesResult.rows;
+  const dbPropertyPolicies = propertyPoliciesResult.rows;
+  const dbReservationPolicies = reservationPoliciesResult.rows;
+  const dbDescriptions = descriptionsResult.rows;
+  const propertyDescriptionResult = dbDescriptions.filter((row) => row.description_scope === 'PROPERTY');
+  const roomDescriptionRows = dbDescriptions.filter((row) => row.description_scope === 'ROOM');
+  const sourceAmenities = sourcePayload.roomAmenities || [];
+  const sourceFacilities = sourcePayload.facilities || [];
+  const sourcePolicies = sourcePayload.policies || [];
+
+  const generalFields = [
+    ['propertyName', 'Property name', sourceGeneral.propertyName ?? propertyName, profile?.property_name],
+    ['address', 'Address', sourceGeneral.address, profile?.address],
+    ['city', 'City', sourceGeneral.city, profile?.city],
+    ['country', 'Country', sourceGeneral.country, profile?.country],
+    ['postalCode', 'Postal code', sourceGeneral.postalCode, profile?.postal_code],
+    ['propertyType', 'Property type', sourceGeneral.propertyType, profile?.property_type],
+    ['starRating', 'Star rating', sourceGeneral.starRating, profile?.star_rating],
+    ['phone', 'Phone', sourceGeneral.phone, profile?.phone],
+    ['email', 'Email', sourceGeneral.email, profile?.email],
+    ['website', 'Website', sourceGeneral.website, profile?.website],
+    ['propertyStatus', 'Property status', sourceGeneral.propertyStatus, profile?.property_status],
+  ];
+
+  const generalRecords = generalFields
+    .filter(([, , otaValue]) => otaValue != null && otaValue !== '')
+    .map(([fieldKey, label, otaValue, databaseValue]) => {
+      const status = databaseValue == null
+        ? 'MISSING'
+        : (valuesEqual(otaValue, databaseValue) ? 'VERIFIED' : 'IN_PROGRESS');
+      return {
+        comparisonId: `property-data-general-${fieldKey}`,
+        roomName: propertyName,
+        attributeName: label,
+        category: 'General information and property status',
+        otaValue,
+        comparedValues: { 'Booking.com': otaValue, PostgreSQL: databaseValue },
+        referenceValue: databaseValue,
+        differenceDetected: databaseValue == null
+          ? 'The extracted OTA value is missing in the PostgreSQL property profile.'
+          : (status === 'VERIFIED'
+            ? 'No difference detected between Booking.com extraction and PostgreSQL.'
+            : 'The Booking.com extracted value differs from the PostgreSQL property profile.'),
+        status,
+        alertStatus: null,
+        lastChecked: propertyExtraction?.extracted_at || null,
+        alertId: null,
+      };
+    });
+
+  const sourceRooms = sourcePayload.rooms || [];
+  const roomStorageRecords = [];
+  const roomRecordFields = [
+    ['roomName', 'room_name', 'Room name'],
+    ['maxGuests', 'max_guests', 'Maximum guests'],
+    ['maxAdults', 'max_adults', 'Maximum adults'],
+    ['maxChildren', 'max_children', 'Maximum children'],
+    ['maxInfants', 'max_infants', 'Maximum infants'],
+    ['roomInventory', 'room_inventory', 'Room inventory'],
+  ];
+  for (const sourceRoom of sourceRooms) {
+    const databaseRoom = roomResult.rows.find((room) =>
+      (sourceRoom.externalRoomId && String(room.external_room_id) === String(sourceRoom.externalRoomId))
+      || valueKey(room.room_name) === valueKey(sourceRoom.roomName)
+    );
+    if (!databaseRoom) {
+      roomStorageRecords.push({
+        comparisonId: `property-data-room-${sourceRoom.externalRoomId || sourceRoom.roomName}`,
+        roomName: sourceRoom.roomName,
+        attributeName: 'Room record',
+        category: 'Room details',
+        otaValue: sourceRoom.roomName,
+        comparedValues: { 'Booking.com': sourceRoom, PostgreSQL: null },
+        referenceValue: null,
+        differenceDetected: 'The extracted room is missing from PostgreSQL ota_rooms.',
+        status: 'MISSING', alertStatus: null,
+        lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+      });
+      continue;
+    }
+    for (const [sourceField, databaseField, label] of roomRecordFields) {
+      const otaValue = sourceRoom[sourceField];
+      if (otaValue == null || otaValue === '') continue;
+      const databaseValue = databaseRoom[databaseField];
+      const status = databaseValue == null
+        ? 'MISSING'
+        : (valuesEqual(otaValue, databaseValue) ? 'VERIFIED' : 'IN_PROGRESS');
+      if (status !== 'VERIFIED') {
+        roomStorageRecords.push({
+          comparisonId: `property-data-room-${sourceRoom.externalRoomId || sourceRoom.roomName}-${databaseField}`,
+          roomName: sourceRoom.roomName,
+          attributeName: label,
+          category: 'Room details',
+          otaValue,
+          comparedValues: { 'Booking.com': otaValue, PostgreSQL: databaseValue },
+          referenceValue: databaseValue,
+          differenceDetected: databaseValue == null
+            ? 'The extracted OTA room value is missing in PostgreSQL.'
+            : 'The Booking.com extracted room value differs from PostgreSQL.',
+          status, alertStatus: null,
+          lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+        });
+      }
+    }
+  }
+
+  const amenityKeys = new Set(dbAmenities.map((row) =>
+    `${valueKey(row.category)}|${valueKey(row.amenity_name)}|${valueKey(row.room_name)}`));
+  const missingAmenities = sourceAmenities.filter((item) =>
+    !amenityKeys.has(`${valueKey(item.category)}|${valueKey(item.amenityName)}|${valueKey(item.roomName)}`));
+  const facilityKeys = new Set(dbFacilities.map((row) =>
+    `${valueKey(row.category)}|${valueKey(row.facility_name)}`));
+  const missingFacilities = sourceFacilities.filter((item) =>
+    !facilityKeys.has(`${valueKey(item.category)}|${valueKey(item.facilityName)}`));
+  const policyKeys = new Set([...dbPropertyPolicies, ...dbReservationPolicies].map((row) =>
+    `${valueKey(row.policy_name)}|${valueKey(row.policy_value)}`));
+  const missingPolicies = sourcePolicies.filter((item) =>
+    !policyKeys.has(`${valueKey(item.policyName)}|${valueKey(item.policyValue)}`));
+
+  const storageInconsistencyRecords = [
+    ...(sourceAmenities.length !== dbAmenities.length ? [{
+      comparisonId: 'property-data-amenities-count',
+      roomName: propertyName,
+      attributeName: 'Amenity record count',
+      category: 'Room amenities',
+      otaValue: sourceAmenities.length,
+      comparedValues: { 'Booking.com': sourceAmenities.length, PostgreSQL: dbAmenities.length },
+      referenceValue: dbAmenities.length,
+      differenceDetected: `Booking.com extracted ${sourceAmenities.length} amenity records, while PostgreSQL stores ${dbAmenities.length}.`,
+      status: 'IN_PROGRESS', alertStatus: null,
+      lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+    }] : []),
+    ...(sourceFacilities.length !== dbFacilities.length ? [{
+      comparisonId: 'property-data-facilities-count',
+      roomName: propertyName,
+      attributeName: 'Facility record count',
+      category: 'Facilities and services',
+      otaValue: sourceFacilities.length,
+      comparedValues: { 'Booking.com': sourceFacilities.length, PostgreSQL: dbFacilities.length },
+      referenceValue: dbFacilities.length,
+      differenceDetected: `Booking.com extracted ${sourceFacilities.length} facility records, while PostgreSQL stores ${dbFacilities.length}.`,
+      status: 'IN_PROGRESS', alertStatus: null,
+      lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+    }] : []),
+    ...missingAmenities.map((item) => ({
+      comparisonId: `property-data-amenity-${item.category}-${item.amenityName}`,
+      roomName: item.roomName || propertyName,
+      attributeName: item.amenityName,
+      category: 'Room amenities', otaValue: item.amenityName,
+      comparedValues: { 'Booking.com': item.amenityName, PostgreSQL: null },
+      referenceValue: null,
+      differenceDetected: 'The extracted amenity is missing from PostgreSQL room_amenities.',
+      status: 'MISSING', alertStatus: null,
+      lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+    })),
+    ...missingFacilities.map((item) => ({
+      comparisonId: `property-data-facility-${item.category}-${item.facilityName}`,
+      roomName: propertyName, attributeName: item.facilityName,
+      category: 'Facilities and services', otaValue: item.facilityName,
+      comparedValues: { 'Booking.com': item.facilityName, PostgreSQL: null },
+      referenceValue: null,
+      differenceDetected: 'The extracted facility is missing from PostgreSQL property_facilities.',
+      status: 'MISSING', alertStatus: null,
+      lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+    })),
+    ...missingPolicies.map((item) => ({
+      comparisonId: `property-data-policy-${item.policyName}-${item.policyValue}`,
+      roomName: propertyName, attributeName: item.policyName,
+      category: item.policyScope === 'RESERVATION' ? 'Reservation policies' : 'Property policies',
+      otaValue: item.policyValue,
+      comparedValues: { 'Booking.com': item.policyValue, PostgreSQL: null },
+      referenceValue: null,
+      differenceDetected: 'The extracted policy is missing from PostgreSQL property_policies.',
+      status: 'MISSING', alertStatus: null,
+      lastChecked: propertyExtraction?.extracted_at || null, alertId: null,
+    })),
+  ];
+
   const records = relevantComparisons
     .map((row) => {
       const otaValues = row.compared_values || {};
@@ -714,9 +966,10 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
         alertId: row.alert_id || null,
       };
     })
+    .concat(generalRecords, roomStorageRecords, storageInconsistencyRecords)
     .sort((a, b) => {
       const rank = { MISSING: 0, IN_PROGRESS: 1, VERIFIED: 2 };
-      return rank[a.status] - rank[b.status] || a.roomName.localeCompare(b.roomName) || a.attributeName.localeCompare(b.attributeName);
+      return rank[a.status] - rank[b.status] || String(a.roomName || '').localeCompare(String(b.roomName || '')) || String(a.attributeName || '').localeCompare(String(b.attributeName || ''));
     });
 
   const roomDetailsFields = [
@@ -728,6 +981,10 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
     ['room_inventory', 'Room inventory'],
   ];
 
+  const generalStatus = generalRecords.some((record) => record.status === 'IN_PROGRESS')
+    ? 'IN_PROGRESS'
+    : (generalRecords.some((record) => record.status === 'MISSING') ? 'MISSING' : (generalRecords.length ? 'VERIFIED' : (profile ? 'VERIFIED' : 'MISSING')));
+
   const roomStatus = missing > 0
     ? 'MISSING'
     : (inProgress > 0 ? 'IN_PROGRESS' : (roomResult.rowCount > 0 ? 'VERIFIED' : 'MISSING'));
@@ -735,44 +992,80 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
   const categories = [
     {
       name: 'General information and property status',
-      available: Boolean(propertyName),
-      status: successResult.rowCount > 0 ? 'VERIFIED' : 'MISSING',
-      itemCount: propertyName ? 1 : 0,
-      details: propertyName ? [{ label: 'Property name', value: propertyName }] : [],
+      available: Boolean(profile || sourceGeneral.propertyName),
+      status: generalStatus,
+      itemCount: generalRecords.length,
+      details: generalRecords.map((record) => ({
+        label: record.attributeName,
+        value: record.otaValue,
+        databaseValue: record.referenceValue,
+        roomName: record.roomName,
+      })),
     },
     {
       name: 'Room details',
-      available: roomResult.rowCount > 0,
+      available: sourceRooms.length > 0 || roomResult.rowCount > 0,
       status: roomStatus,
-      itemCount: roomResult.rowCount * roomDetailsFields.length,
-      details: roomResult.rows.flatMap((room) => roomDetailsFields.map(([field, label]) => ({
-        label: `${room.room_name} — ${label}`,
-        value: room[field] ?? null,
-        roomName: room.room_name,
-      }))),
+      itemCount: sourceRooms.length * roomDetailsFields.length,
+      details: sourceRooms.flatMap((sourceRoom) => {
+        const databaseRoom = roomResult.rows.find((room) =>
+          (sourceRoom.externalRoomId && String(room.external_room_id) === String(sourceRoom.externalRoomId))
+          || valueKey(room.room_name) === valueKey(sourceRoom.roomName)
+        );
+        return roomRecordFields.map(([sourceField, databaseField, label]) => ({
+          label: `${sourceRoom.roomName} — ${label}`,
+          otaValue: sourceRoom[sourceField] ?? null,
+          databaseValue: databaseRoom?.[databaseField] ?? null,
+          value: sourceRoom[sourceField] ?? null,
+          roomName: sourceRoom.roomName,
+        }));
+      }),
     },
     {
       name: 'Room amenities',
-      available: roomResult.rows.some((room) => room.extra_attributes && Object.keys(room.extra_attributes).length > 0),
-      status: 'MISSING',
-      itemCount: roomResult.rows.reduce((count, room) => count + Object.keys(room.extra_attributes || {}).length, 0),
-      details: roomResult.rows.flatMap((room) => Object.entries(room.extra_attributes || {}).map(([label, value]) => ({
-        label,
-        value,
-        roomName: room.room_name,
-      }))),
+      available: sourceAmenities.length > 0 || dbAmenities.length > 0,
+      status: missingAmenities.length > 0 ? 'MISSING' : (sourceAmenities.length === dbAmenities.length ? 'VERIFIED' : 'IN_PROGRESS'),
+      itemCount: dbAmenities.length,
+      details: dbAmenities.map((row) => {
+        const databaseValue = row.available == null ? (row.raw_text || row.amenity_name) : (row.available ? 'Available' : 'Unavailable');
+        const sourceRow = sourceAmenities.find((item) =>
+          valueKey(item.category) === valueKey(row.category)
+          && valueKey(item.amenityName) === valueKey(row.amenity_name)
+          && valueKey(item.roomName) === valueKey(row.room_name)
+        );
+        return {
+          label: `${row.category || 'General'} — ${row.amenity_name}${row.room_name ? ` (${row.room_name})` : ''}`,
+          otaValue: sourceRow ? (sourceRow.available ? 'Available' : 'Unavailable') : null,
+          databaseValue,
+          value: databaseValue,
+          roomName: row.room_name || propertyName,
+        };
+      }),
     },
     {
       name: 'Facilities and services',
-      available: false,
-      status: 'MISSING',
-      itemCount: 0,
-      details: [],
+      available: sourceFacilities.length > 0 || dbFacilities.length > 0,
+      status: missingFacilities.length > 0 ? 'MISSING' : (sourceFacilities.length === dbFacilities.length ? 'VERIFIED' : 'IN_PROGRESS'),
+      itemCount: dbFacilities.length,
+      details: dbFacilities.map((row) => {
+        const databaseValue = row.available == null ? (row.details || 'Extracted, availability not explicitly selected') : (row.available ? 'Available' : 'Unavailable');
+        const sourceRow = sourceFacilities.find((item) =>
+          valueKey(item.category) === valueKey(row.category)
+          && valueKey(item.facilityName) === valueKey(row.facility_name)
+        );
+        return {
+          label: `${row.category || 'General'} — ${row.facility_name}`,
+          otaValue: sourceRow ? (sourceRow.available == null ? 'Extracted' : (sourceRow.available ? 'Available' : 'Unavailable')) : null,
+          databaseValue,
+          value: databaseValue,
+          roomName: propertyName,
+        };
+      }),
     },
     {
       name: 'Photos',
-      available: roomResult.rowCount > 0,
-      status: roomResult.rows.some((room) => room.missing_photo_notice) ? 'MISSING' : (roomResult.rowCount > 0 ? 'VERIFIED' : 'MISSING'),
+      available: false,
+      status: 'NOT_INTEGRATED',
       itemCount: roomResult.rows.filter((room) => room.missing_photo_notice).length,
       details: roomResult.rows.map((room) => ({
         label: `${room.room_name} — Missing photo notice`,
@@ -782,31 +1075,63 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
     },
     {
       name: 'Property policies',
-      available: false,
-      status: 'MISSING',
-      itemCount: 0,
-      details: [],
+      available: sourcePolicies.some((policy) => policy.policyScope !== 'RESERVATION') || dbPropertyPolicies.length > 0,
+      status: missingPolicies.some((policy) => policy.policyScope !== 'RESERVATION') ? 'MISSING' : (dbPropertyPolicies.length > 0 ? 'VERIFIED' : 'MISSING'),
+      itemCount: dbPropertyPolicies.length,
+      details: dbPropertyPolicies.map((row) => {
+        const sourceRow = sourcePolicies.find((item) =>
+          item.policyScope !== 'RESERVATION'
+          && valueKey(item.policyName) === valueKey(row.policy_name)
+        );
+        return {
+          label: `${row.policy_category || 'other'} — ${row.policy_name}`,
+          otaValue: sourceRow?.policyValue ?? null,
+          databaseValue: row.policy_value,
+          value: row.policy_value,
+          roomName: propertyName,
+        };
+      }),
     },
     {
       name: 'Reservation policies',
-      available: false,
-      status: 'MISSING',
-      itemCount: 0,
-      details: [],
+      available: sourcePolicies.some((policy) => policy.policyScope === 'RESERVATION') || dbReservationPolicies.length > 0,
+      status: missingPolicies.some((policy) => policy.policyScope === 'RESERVATION') ? 'MISSING' : (dbReservationPolicies.length > 0 ? 'VERIFIED' : 'MISSING'),
+      itemCount: dbReservationPolicies.length,
+      details: dbReservationPolicies.map((row) => {
+        const sourceRow = sourcePolicies.find((item) =>
+          item.policyScope === 'RESERVATION'
+          && valueKey(item.policyName) === valueKey(row.policy_name)
+        );
+        return {
+          label: `${row.policy_category || 'other'} — ${row.policy_name}`,
+          otaValue: sourceRow?.policyValue ?? null,
+          databaseValue: row.policy_value,
+          value: row.policy_value,
+          roomName: propertyName,
+        };
+      }),
     },
     {
       name: 'Property description',
-      available: false,
-      status: 'MISSING',
-      itemCount: 0,
-      details: [],
+      available: propertyDescriptionResult.length > 0,
+      status: propertyDescriptionResult.length > 0 ? 'VERIFIED' : 'MISSING',
+      itemCount: propertyDescriptionResult.length,
+      details: propertyDescriptionResult.map((row) => ({
+        label: row.description_title || 'Property description',
+        value: row.description_text,
+        roomName: propertyName,
+      })),
     },
     {
       name: 'Room descriptions',
-      available: false,
-      status: 'MISSING',
-      itemCount: 0,
-      details: [],
+      available: roomDescriptionRows.length > 0,
+      status: roomDescriptionRows.length > 0 ? 'VERIFIED' : 'MISSING',
+      itemCount: roomDescriptionRows.length,
+      details: roomDescriptionRows.map((row) => ({
+        label: `${row.room_name || 'Room'} — ${row.description_title || 'Description'}`,
+        value: row.description_text,
+        roomName: row.room_name || propertyName,
+      })),
     },
   ];
 
@@ -830,6 +1155,168 @@ app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
     categories,
     records,
   });
+}));
+
+// ── Dashboard Analytics ─────────────────────────────────────────────────
+app.get('/api/dashboard/analytics', asyncRoute(async (req, res) => {
+  const ota = String(req.query.ota || 'Booking.com').trim();
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS analytics_snapshots (
+      snapshot_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ota_name TEXT NOT NULL,
+      property_id BIGINT REFERENCES properties(property_id),
+      captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      source_file TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const otaResult = await pool.query('SELECT ota_id, ota_name FROM ota_sources WHERE ota_name = $1 LIMIT 1', [ota]);
+  const otaId = otaResult.rows[0]?.ota_id || null;
+
+  const fallbackCountResult = await pool.query(`
+    SELECT a.status, COUNT(*)::integer AS count
+      FROM alerts a
+     WHERE $1::text IS NULL
+        OR a.booking_ota_name = $1
+        OR a.other_ota_name = $1
+     GROUP BY a.status
+  `, [ota]);
+
+  const counts = {};
+  for (const row of fallbackCountResult.rows) counts[row.status] = row.count;
+
+  const recentResult = await pool.query(`
+    SELECT a.alert_id, a.room_name, a.attribute_name,
+           COALESCE(a.reference_value, a.booking_value) AS reference_value,
+           COALESCE(a.detected_value, a.other_ota_value) AS detected_value,
+           a.status, a.updated_at
+      FROM alerts a
+     WHERE $1::text IS NULL
+        OR a.booking_ota_name = $1
+        OR a.other_ota_name = $1
+     ORDER BY a.updated_at DESC
+     LIMIT 10
+  `, [ota]);
+
+  const roomDataResult = otaId
+    ? await pool.query(`
+        SELECT MAX(extracted_at) AS room_data_at
+          FROM extraction_runs
+         WHERE ota_id = $1 AND extraction_status = 'SUCCESS'
+      `, [otaId])
+    : { rows: [{ room_data_at: null }] };
+
+  let snapshot = null;
+  if (otaId) {
+    const propertyResult = await pool.query(`
+      SELECT property_id
+        FROM extraction_runs
+       WHERE ota_id = $1 AND extraction_status = 'SUCCESS'
+       ORDER BY extracted_at DESC
+       LIMIT 1
+    `, [otaId]);
+    const propertyId = propertyResult.rows[0]?.property_id || null;
+
+    const snapshotResult = await pool.query(`
+      SELECT snapshot_id, ota_name, captured_at, payload, source_file
+        FROM analytics_snapshots
+       WHERE ota_name = $1
+         AND ($2::bigint IS NULL OR property_id = $2)
+       ORDER BY captured_at DESC
+       LIMIT 1
+    `, [ota, propertyId]);
+    snapshot = snapshotResult.rows[0] || null;
+  }
+
+  const analyticsFileCandidates = [
+    path.resolve(__dirname, '..', 'data', 'extractions', 'booking_analytics.json'),
+    path.resolve(__dirname, '..', 'booking_analytics.json'),
+  ];
+  const analyticsFile = analyticsFileCandidates.find((filePath) => fs.existsSync(filePath));
+
+  if (!snapshot && analyticsFile) {
+    try {
+      const payload = JSON.parse(fs.readFileSync(analyticsFile, 'utf8'));
+      snapshot = {
+        snapshot_id: null,
+        ota_name: ota,
+        captured_at: payload.capturedAt || payload.captured_at || null,
+        payload,
+        source_file: analyticsFile,
+      };
+
+      if (otaId) {
+        const propertyResult = await pool.query(`
+          SELECT property_id FROM extraction_runs
+           WHERE ota_id = $1 AND extraction_status = 'SUCCESS'
+           ORDER BY extracted_at DESC LIMIT 1
+        `, [otaId]);
+        await pool.query(`
+          INSERT INTO analytics_snapshots (ota_name, property_id, captured_at, payload, source_file)
+          VALUES ($1, $2, $3, $4::jsonb, $5)
+        `, [ota, propertyResult.rows[0]?.property_id || null,
+          payload.capturedAt || payload.captured_at || new Date().toISOString(),
+          JSON.stringify(payload), analyticsFile]);
+      }
+    } catch (_error) {
+      snapshot = null;
+    }
+  }
+
+  res.json({
+    ota,
+    snapshot,
+    counts,
+    recent: recentResult.rows,
+    roomDataAt: roomDataResult.rows[0]?.room_data_at || null,
+  });
+}));
+
+app.post('/api/dashboard/analytics/import', asyncRoute(async (req, res) => {
+  const ota = String(req.body?.ota || 'Booking.com').trim();
+  const payload = req.body?.payload || req.body;
+  if (!payload || typeof payload !== 'object') {
+    return res.status(400).json({ error: 'Analytics payload is required.' });
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS analytics_snapshots (
+      snapshot_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      ota_name TEXT NOT NULL,
+      property_id BIGINT REFERENCES properties(property_id),
+      captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+      source_file TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  const otaResult = await pool.query('SELECT ota_id, ota_name FROM ota_sources WHERE ota_name = $1 LIMIT 1', [ota]);
+  const otaId = otaResult.rows[0]?.ota_id || null;
+  let propertyId = null;
+  if (otaId) {
+    const propertyResult = await pool.query(`
+      SELECT property_id FROM extraction_runs
+       WHERE ota_id = $1 AND extraction_status = 'SUCCESS'
+       ORDER BY extracted_at DESC LIMIT 1
+    `, [otaId]);
+    propertyId = propertyResult.rows[0]?.property_id || null;
+  }
+
+  const analyticsFile = path.resolve(__dirname, '..', 'data', 'extractions', 'booking_analytics.json');
+  fs.mkdirSync(path.dirname(analyticsFile), { recursive: true });
+  fs.writeFileSync(analyticsFile, JSON.stringify(payload, null, 2), 'utf8');
+
+  const result = await pool.query(`
+    INSERT INTO analytics_snapshots (ota_name, property_id, captured_at, payload, source_file)
+    VALUES ($1, $2, $3, $4::jsonb, $5)
+    RETURNING snapshot_id, captured_at
+  `, [ota, propertyId, payload.capturedAt || payload.captured_at || new Date().toISOString(), JSON.stringify(payload), analyticsFile]);
+
+  res.json({ message: 'Analytics snapshot imported.', snapshot: result.rows[0] });
 }));
 
 // ── Alerts & Authorised Update Workflow ────────────────────────────────────
