@@ -1,0 +1,73 @@
+{
+  "ota": "Booking.com",
+  "propertyName": "Miami River Inn",
+  "propertyId": "4690834",
+  "capturedAt": "2026-12-31T13:43:00+05:30",
+  "source": "Analytics dashboard · Booking.com PDF",
+  "dataFrom": "Nov 24, 2026",
+  "overview": [
+    {
+      "label": "Room Nights",
+      "past": 414,
+      "pastChangePercent": -44.8,
+      "pastLastYear": 750,
+      "next": 595,
+      "nextChangePercent": -75.57,
+      "nextLastYear": 2436
+    },
+    {
+      "label": "Room Revenue (USD)",
+      "past": 52647.24,
+      "pastChangePercent": -41.48,
+      "pastLastYear": 89958.91,
+      "next": 109234.27,
+      "nextChangePercent": -68.21,
+      "nextLastYear": 343658.86
+    },
+    {
+      "label": "Average Daily Rate (USD)",
+      "past": 127.17,
+      "pastChangePercent": 6.02,
+      "pastLastYear": 119.95,
+      "next": 183.59,
+      "nextChangePercent": 30.13,
+      "nextLastYear": 141.08
+    }
+  ],
+  "bookerInsights": {
+    "bookedRooms": 115,
+    "asOf": "Dec 31, 2026",
+    "countries": [
+      "United States",
+      "France",
+      "Germany",
+      "United Kingdom",
+      "Greece",
+      "Other"
+    ]
+  },
+  "bookingWindow": {
+    "bookedRooms": 104,
+    "asOf": "Dec 31, 2026",
+    "periods": [
+      "0–1 day",
+      "2–3 days",
+      "4–7 days",
+      "8–14 days",
+      "15–30 days",
+      "31–60 days",
+      "61–90 days",
+      "91+ days",
+      "Unspecified"
+    ]
+  },
+  "demand": [
+    "Demand for stays in Miami dropped by 28% over the last 365 days compared with the 365 days before.",
+    "Most searches were performed 31–90 days before the expected check-in date.",
+    "Most searches were looking for a stay of 1 night.",
+    "Most searches were performed on mobile.",
+    "Most searches were from the United States.",
+    "Most searches were performed by couples.",
+    "Most guests staying in Miami made non-refundable bookings."
+  ]
+}

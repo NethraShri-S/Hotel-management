@@ -10,7 +10,7 @@
     <div id="loginScreen" class="login-screen">
       <header class="login-header">
         <div class="login-hotel-brand">
-          <img class="hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+          <img class="hotel-logo" src="/assets/river-inn-logo.png" alt="River Inn Miami">
           <strong id="loginHotelName">Miami River Inn</strong>
         </div>
         <span class="login-header-help">Sign in to manage your property</span>
@@ -34,18 +34,26 @@
         <div class="bk-top-row">
           <div class="bk-brand">
             <a class="bk-logo" href="#home" data-tab="home">
-              <img class="hotel-logo header-hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+              <img class="hotel-logo header-hotel-logo" src="/assets/river-inn-logo.png" alt="River Inn Miami">
               <strong id="headerPropertyName">Miami River Inn</strong>
             </a>
           </div>
+          <span class="header-property-address">118 SW South River Dr, Miami, FL 33130</span>
           <div class="bk-header-actions">
-            <button id="signOutBtn" class="profile-signout" type="button" aria-label="Sign out" title="Sign out">
+            <button id="signOutBtn" class="profile-signout" type="button" aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false" title="Profile">
               <span class="profile-signout-icon" aria-hidden="true">
                 <span class="profile-signout-head"></span>
                 <span class="profile-signout-body"></span>
               </span>
-              <span class="profile-signout-dot" aria-hidden="true"></span>
             </button>
+            <div id="profileMenu" class="profile-menu" role="menu" aria-label="Profile menu" hidden>
+              <button id="profileLogoutBtn" class="profile-menu-item" type="button" role="menuitem">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10"/>
+                </svg>
+                Log out
+              </button>
+            </div>
           </div>
         </div>
 
@@ -67,7 +75,6 @@
           </div>
           <div class="header-controls">
             <button class="btn btn-secondary btn-sm" id="homeGoAlertsBtn" type="button">View alerts</button>
-            <button class="btn btn-primary btn-sm" id="homeApproveBaselineBtn" type="button">Approve Booking.com baseline</button>
           </div>
         </div>
 
@@ -81,71 +88,71 @@
 
         <div class="kpi-grid-primary">
           <div class="kpi-card">
-            <div class="kpi-label">Properties monitored <span>🏨</span></div>
+            <div class="kpi-label">Properties monitored
+              <svg class="kpi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 21V7l8-4 8 4v14M8 21v-6h8v6M8 9h.01M12 9h.01M16 9h.01M8 12h.01M12 12h.01M16 12h.01"/>
+              </svg>
+            </div>
             <div class="kpi-value" id="kpiProperties">—</div>
             <div class="kpi-foot" id="kpiOtasFoot">— connected OTAs</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Rooms extracted <span>🛏</span></div>
+            <div class="kpi-label">Rooms extracted
+              <svg class="kpi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 19v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5M3 14V8M21 14V8M7 12V9h4a2 2 0 0 1 2 2v1M3 19h18"/>
+              </svg>
+            </div>
             <div class="kpi-value" id="kpiRooms">—</div>
             <div class="kpi-foot" id="kpiRoomUnitsFoot">— total units across latest runs</div>
           </div>
           <div class="kpi-card green">
-            <div class="kpi-label">Matching attributes <span>✓</span></div>
+            <div class="kpi-label">Matching attributes
+              <svg class="kpi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16.5 8.5"/>
+              </svg>
+            </div>
             <div class="kpi-value" id="kpiMatched">—</div>
             <div class="kpi-foot" id="kpiComparisonsFoot">— total comparisons performed</div>
           </div>
           <div class="kpi-card red">
-            <div class="kpi-label">Open alerts <span>⚠</span></div>
+            <div class="kpi-label">Open alerts
+              <svg class="kpi-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M10.3 3.7 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0ZM12 9v4M12 17h.01"/>
+              </svg>
+            </div>
             <div class="kpi-value" id="kpiOpenAlerts">—</div>
             <div class="kpi-foot" id="kpiMismatchesFoot">— detected inconsistencies</div>
           </div>
         </div>
 
-        <div class="kpi-strip">
-          <div class="mini-kpi"><span>Connected OTAs</span><strong id="miniOtas">—</strong></div>
-          <div class="mini-kpi warn"><span>Inconsistencies</span><strong id="miniMismatches">—</strong></div>
-          <div class="mini-kpi ok"><span>Resolved alerts</span><strong id="miniResolved">—</strong></div>
-          <div class="mini-kpi"><span>Approved refs</span><strong id="miniRefs">—</strong></div>
-          <div class="mini-kpi warn"><span>Failed runs</span><strong id="miniFailed">—</strong></div>
-          <div class="mini-kpi"><span>Last successful run</span><strong id="miniLastRun" class="sm-text">—</strong></div>
-          <div class="mini-kpi"><span>Next scheduled run</span><strong id="miniNextRun" class="sm-text">—</strong></div>
+        <div class="ota-monitoring-layout">
+          <section class="ota-overview-section" aria-labelledby="otaOverviewTitle">
+            <div class="ota-overview-heading">
+              <div>
+                <h2 id="otaOverviewTitle">OTA overview</h2>
+                <p>Property monitoring status by connected platform</p>
+              </div>
+            </div>
+            <div id="otaOverviewCards" class="ota-overview-grid"></div>
+          </section>
+
+          <aside class="consistency-score-panel" aria-label="Consistency Health Score">
+            <div class="consistency-score-heading">
+              <span>Consistency</span>
+            </div>
+            <div class="score-ring">
+              <strong id="healthScoreVal">—</strong>
+              <span>Score</span>
+            </div>
+            <div class="health-details">
+              <h4 id="healthScoreTitle">Evaluating room consistency…</h4>
+              <p id="healthScoreDesc">Compares latest valid extraction data against approved centralised reference values.</p>
+              <div class="progress-bar"><div id="healthProgressFill" class="progress-fill" style="width:0%;"></div></div>
+            </div>
+          </aside>
         </div>
 
-        <section class="ota-overview-section" aria-labelledby="otaOverviewTitle">
-          <div class="ota-overview-heading">
-            <div>
-              <h2 id="otaOverviewTitle">OTA overview</h2>
-              <p>Property monitoring status by connected platform</p>
-            </div>
-          </div>
-          <div id="otaOverviewCards" class="ota-overview-grid"></div>
-        </section>
-
-        <div class="grid-2">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2>Consistency Health Score</h2>
-                <p>Live attribute alignment across all mapped rooms and connected OTA platforms.</p>
-              </div>
-              <button class="btn btn-ghost btn-sm" data-goto="alerts" type="button">Open alerts →</button>
-            </div>
-            <div class="card-body">
-              <div class="health-box">
-                <div class="score-ring">
-                  <strong id="healthScoreVal">—</strong>
-                  <span>Score</span>
-                </div>
-                <div class="health-details" style="flex:1;">
-                  <h4 id="healthScoreTitle">Evaluating room consistency…</h4>
-                  <p id="healthScoreDesc">Compares latest valid extraction data against approved centralised reference values.</p>
-                  <div class="progress-bar"><div id="healthProgressFill" class="progress-fill" style="width:0%;"></div></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
+        <div>
           <div class="card">
             <div class="card-header">
               <div>
@@ -169,24 +176,10 @@
             <div class="card-header">
               <div>
                 <h2>Booking.com Room Inventory Distribution</h2>
-                <p>Structured unit counts extracted from Room Details (JSONB + relational storage).</p>
               </div>
             </div>
             <div class="card-body">
               <div id="inventoryChart" class="chart-list"><p class="empty-state">Loading room inventory…</p></div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2>Active Alerts Snapshot</h2>
-                <p>Highest-priority unresolved inconsistencies.</p>
-              </div>
-              <button class="btn btn-ghost btn-sm" data-goto="alerts" type="button">Resolve alerts →</button>
-            </div>
-            <div class="card-body">
-              <div id="homeAlertsList" class="alerts-stack"><p class="empty-state">Loading alerts…</p></div>
             </div>
           </div>
         </div>
@@ -374,7 +367,12 @@
         <div id="bookingAlertDetail" class="booking-alert-view ota-inconsistency-view" style="display:none;">
           <header class="ota-inconsistency-header">
             <div>
-              <button id="backToOtaListBtn" class="booking-back-button" type="button">Alerts &amp; Inconsistencies</button>
+              <button id="backToOtaListBtn" class="booking-back-button" type="button" aria-label="Back to alerts and inconsistencies" title="Back to alerts and inconsistencies">
+                <svg viewBox="0 0 48 32" aria-hidden="true">
+                  <path d="M17 2 2 16l15 14V21h26v-10H17z" />
+                </svg>
+                <span>Go to previous page</span>
+              </button>
               <h1>Property Inconsistencies</h1>
               <p id="bookingPropertyName">Property unavailable</p>
             </div>
@@ -384,6 +382,7 @@
           <div id="otaPlatformSections" class="ota-platform-sections ota-inconsistency-platforms"></div>
 
           <div id="bookingMismatchBanner" style="display:none;"></div>
+          <div id="bookingMismatchCards" class="booking-mismatch-cards" style="display:none;"></div>
           <div id="bookingSourceNotice" style="display:none;"></div>
           <div id="bookingLastExtraction" style="display:none;"></div>
           <strong id="bookingVerifiedCount" style="display:none;"></strong>
@@ -405,55 +404,32 @@
         <header class="page-header analytics-page-header">
           <div>
             <h1 class="page-title">Analytics</h1>
-            <p class="page-subtitle">Performance from imported Booking.com analytics and monitoring data from this system.</p>
+            <p class="page-subtitle">Performance and guest demand by OTA platform.</p>
           </div>
-          <div class="filter analytics-filter">
-            <label for="otaFilter">OTA platform</label>
-            <select id="otaFilter">
-              <option value="Booking.com">Booking.com</option>
-              <option value="Agoda" disabled>Agoda — coming later</option>
-              <option value="Expedia" disabled>Expedia — coming later</option>
-            </select>
-          </div>
+          <label class="analytics-filter" for="analyticsOtaFilter">
+            OTA platform
+            <select id="analyticsOtaFilter" aria-label="Select OTA platform"></select>
+          </label>
         </header>
 
         <p id="analyticsMeta" class="analytics-meta">Loading analytics data…</p>
         <p id="analyticsLoadError" class="analytics-error" role="alert"></p>
 
+        <div id="analyticsKpis" class="analytics-kpi-grid"></div>
         <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Inconsistency summary</h2></div>
-          <div class="analytics-panel-body">
-            <div id="analyticsCounts" class="analytics-counts"></div>
-            <div id="analyticsRecentAlerts"></div>
-            <button class="analytics-button" id="analyticsViewAlertsBtn" type="button">View all alerts</button>
-          </div>
-        </section>
-
-        <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Performance overview</h2></div>
+          <div class="analytics-panel-header"><h2>Performance overview</h2><p>Reported values compared with the same period last year</p></div>
           <div id="analyticsPerformance" class="analytics-panel-body"></div>
         </section>
-
-        <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Pace report</h2></div>
-          <div id="analyticsPace" class="analytics-panel-body"></div>
-        </section>
-
-        <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Sales statistics</h2></div>
-          <div id="analyticsSales" class="analytics-panel-body"></div>
-        </section>
-
-        <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Booker insights</h2></div>
-          <div id="analyticsBookerInsights" class="analytics-panel-body"></div>
-        </section>
-
-        <section class="analytics-panel">
-          <div class="analytics-panel-header"><h2>Booking window</h2></div>
-          <div id="analyticsBookingWindow" class="analytics-panel-body"></div>
-        </section>
-
+        <div class="analytics-detail-grid">
+          <section class="analytics-panel">
+            <div class="analytics-panel-header"><h2>Booker insights</h2><p id="analyticsBookerSummary"></p></div>
+            <div id="analyticsBookerInsights" class="analytics-panel-body"></div>
+          </section>
+          <section class="analytics-panel">
+            <div class="analytics-panel-header"><h2>Booking window</h2><p id="analyticsBookingWindowSummary"></p></div>
+            <div id="analyticsBookingWindow" class="analytics-panel-body"></div>
+          </section>
+        </div>
         <section class="analytics-panel">
           <div class="analytics-panel-header"><h2>Demand insights</h2></div>
           <div id="analyticsDemand" class="analytics-panel-body"></div>

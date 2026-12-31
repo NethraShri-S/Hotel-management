@@ -1172,7 +1172,12 @@ app.get('/api/dashboard/analytics', asyncRoute(async (req, res) => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-
+  await pool.query(`
+    ALTER TABLE analytics_snapshots
+      ADD COLUMN IF NOT EXISTS property_id BIGINT REFERENCES properties(property_id),
+      ADD COLUMN IF NOT EXISTS source_file TEXT,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  `);
   const otaResult = await pool.query('SELECT ota_id, ota_name FROM ota_sources WHERE ota_name = $1 LIMIT 1', [ota]);
   const otaId = otaResult.rows[0]?.ota_id || null;
 
@@ -1293,6 +1298,12 @@ app.post('/api/dashboard/analytics/import', asyncRoute(async (req, res) => {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`
+    ALTER TABLE analytics_snapshots
+      ADD COLUMN IF NOT EXISTS property_id BIGINT REFERENCES properties(property_id),
+      ADD COLUMN IF NOT EXISTS source_file TEXT,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  `);
 
   const otaResult = await pool.query('SELECT ota_id, ota_name FROM ota_sources WHERE ota_name = $1 LIMIT 1', [ota]);
   const otaId = otaResult.rows[0]?.ota_id || null;
@@ -1309,10 +1320,19 @@ app.post('/api/dashboard/analytics/import', asyncRoute(async (req, res) => {
   const analyticsFile = path.resolve(__dirname, '..', 'data', 'extractions', 'booking_analytics.json');
   fs.mkdirSync(path.dirname(analyticsFile), { recursive: true });
   fs.writeFileSync(analyticsFile, JSON.stringify(payload, null, 2), 'utf8');
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS analytics_snapshots_ota_name_captured_at_key
+      ON analytics_snapshots (ota_name, captured_at)
+  `);
 
   const result = await pool.query(`
     INSERT INTO analytics_snapshots (ota_name, property_id, captured_at, payload, source_file)
     VALUES ($1, $2, $3, $4::jsonb, $5)
+    ON CONFLICT (ota_name, captured_at)
+    DO UPDATE SET
+      property_id = EXCLUDED.property_id,
+      payload = EXCLUDED.payload,
+      source_file = EXCLUDED.source_file
     RETURNING snapshot_id, captured_at
   `, [ota, propertyId, payload.capturedAt || payload.captured_at || new Date().toISOString(), JSON.stringify(payload), analyticsFile]);
 
