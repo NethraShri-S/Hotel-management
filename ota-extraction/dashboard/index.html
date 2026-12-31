@@ -3,73 +3,775 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OTA Consistency Monitor</title>
+    <title>Miami River Inn · Property Management</title>
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">Hotel data operations</p>
-        <h1>OTA Consistency Monitor</h1>
-        <p class="subheading">Review extracted room data, comparisons, and open discrepancies.</p>
-      </div>
-      <div class="top-actions">
-        <span id="connectionStatus" class="connection-pill">Checking database…</span>
-        <button id="refreshButton" class="button button-secondary" type="button">Refresh</button>
+    <div id="loginScreen" class="login-screen">
+      <header class="login-header">
+        <div class="login-hotel-brand">
+          <img class="hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+          <strong id="loginHotelName">Miami River Inn</strong>
+        </div>
+        <span class="login-header-help">Sign in to manage your property</span>
+      </header>
+      <main class="login-main">
+        <form id="loginForm" class="login-form" autocomplete="on">
+          <h1>Sign in to manage your property</h1>
+          <label for="loginIdentifier">Hotel ID or username</label>
+          <input id="loginIdentifier" name="username" type="text" autocomplete="username" required placeholder="Hotel ID or username">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+          <p id="loginError" class="login-error" role="alert"></p>
+          <button class="login-submit" type="submit">Sign in</button>
+        </form>
+      </main>
+    </div>
+
+    <div id="appShell" class="app-shell">
+    <header class="bk-header">
+      <div class="bk-header-inner">
+        <div class="bk-top-row">
+          <div class="bk-brand">
+            <a class="bk-logo" href="#home" data-tab="home">
+              <img class="hotel-logo header-hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+              <strong id="headerPropertyName">Miami River Inn</strong>
+            </a>
+          </div>
+          <div class="bk-header-actions">
+            <button id="signOutBtn" class="profile-signout" type="button" aria-label="Sign out" title="Sign out">
+              <span class="profile-signout-icon" aria-hidden="true">
+                <span class="profile-signout-head"></span>
+                <span class="profile-signout-body"></span>
+              </span>
+              <span class="profile-signout-dot" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="bk-nav" aria-label="Extranet navigation">
+          <button class="nav-tab active" data-tab="home" type="button">Dashboard</button>
+          <button class="nav-tab" data-tab="alerts" type="button">Alerts &amp; Inconsistency <span id="navAlertBadge" class="nav-badge" style="display:none;">0</span></button>
+        </nav>
       </div>
     </header>
 
-    <main>
-      <section class="summary-grid" aria-label="Dashboard overview">
-        <article class="summary-card"><span>Properties</span><strong id="totalProperties">—</strong></article>
-        <article class="summary-card"><span>Connected OTAs</span><strong id="connectedOtas">—</strong></article>
-        <article class="summary-card"><span>Latest room types</span><strong id="totalRooms">—</strong></article>
-        <article class="summary-card"><span>Matched attributes</span><strong id="matchedAttributes">—</strong></article>
-        <article class="summary-card summary-card-warn"><span>Mismatches</span><strong id="mismatches">—</strong></article>
-        <article class="summary-card summary-card-warn"><span>Open alerts</span><strong id="openAlerts">—</strong></article>
-      </section>
-
-      <section class="panel comparison-panel">
-        <div class="section-heading">
+    <main class="main-wrap">
+      <!-- ═══════════════ VIEW 1: HOME / OVERVIEW ═══════════════ -->
+      <section id="view-home" class="view-section active">
+        <div class="page-header">
           <div>
-            <p class="eyebrow">Rule based comparison</p>
-            <h2>Room comparison</h2>
+            <h1 class="page-title" id="homeWelcomeTitle">Welcome back — Property Overview</h1>
+            <p class="page-subtitle">Centralised Multi-OTA room monitoring, reference governance, and automated inconsistency alerts.</p>
           </div>
-          <div class="run-controls">
-            <label class="check-label"><input id="compareInventory" type="checkbox"> Compare inventory</label>
-            <button id="runComparisonButton" class="button" type="button">Run comparison</button>
+          <div class="header-controls">
+            <button class="btn btn-secondary btn-sm" id="homeGoAlertsBtn" type="button">View alerts</button>
+            <button class="btn btn-primary btn-sm" id="homeApproveBaselineBtn" type="button">Approve Booking.com baseline</button>
           </div>
         </div>
-        <p id="comparisonMessage" class="message" role="status"></p>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Room</th><th>Attribute</th><th>Available OTA values</th><th>Status</th><th>Compared</th></tr></thead>
-            <tbody id="comparisonRows"><tr><td colspan="5" class="empty-cell">Loading comparisons…</td></tr></tbody>
-          </table>
+
+        <div id="baselineCallout" class="callout" style="display:none;">
+          <div class="callout-content">
+            <strong>Action recommended: Approve your Centralised Reference Baseline</strong>
+            <p>Review the latest verified Booking.com room extraction and approve it as the reference baseline so every future OTA extraction is compared against approved values — not just the first run.</p>
+          </div>
+          <button class="btn btn-navy btn-sm" id="calloutApproveBtn" type="button">Review &amp; Approve Baseline</button>
+        </div>
+
+        <div class="kpi-grid-primary">
+          <div class="kpi-card">
+            <div class="kpi-label">Properties monitored <span>🏨</span></div>
+            <div class="kpi-value" id="kpiProperties">—</div>
+            <div class="kpi-foot" id="kpiOtasFoot">— connected OTAs</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Rooms extracted <span>🛏</span></div>
+            <div class="kpi-value" id="kpiRooms">—</div>
+            <div class="kpi-foot" id="kpiRoomUnitsFoot">— total units across latest runs</div>
+          </div>
+          <div class="kpi-card green">
+            <div class="kpi-label">Matching attributes <span>✓</span></div>
+            <div class="kpi-value" id="kpiMatched">—</div>
+            <div class="kpi-foot" id="kpiComparisonsFoot">— total comparisons performed</div>
+          </div>
+          <div class="kpi-card red">
+            <div class="kpi-label">Open alerts <span>⚠</span></div>
+            <div class="kpi-value" id="kpiOpenAlerts">—</div>
+            <div class="kpi-foot" id="kpiMismatchesFoot">— detected inconsistencies</div>
+          </div>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="mini-kpi"><span>Connected OTAs</span><strong id="miniOtas">—</strong></div>
+          <div class="mini-kpi warn"><span>Inconsistencies</span><strong id="miniMismatches">—</strong></div>
+          <div class="mini-kpi ok"><span>Resolved alerts</span><strong id="miniResolved">—</strong></div>
+          <div class="mini-kpi"><span>Approved refs</span><strong id="miniRefs">—</strong></div>
+          <div class="mini-kpi warn"><span>Failed runs</span><strong id="miniFailed">—</strong></div>
+          <div class="mini-kpi"><span>Last successful run</span><strong id="miniLastRun" class="sm-text">—</strong></div>
+          <div class="mini-kpi"><span>Next scheduled run</span><strong id="miniNextRun" class="sm-text">—</strong></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Consistency Health Score</h2>
+                <p>Live attribute alignment across all mapped rooms and connected OTA platforms.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-goto="alerts" type="button">Open alerts →</button>
+            </div>
+            <div class="card-body">
+              <div class="health-box">
+                <div class="score-ring">
+                  <strong id="healthScoreVal">—</strong>
+                  <span>Score</span>
+                </div>
+                <div class="health-details" style="flex:1;">
+                  <h4 id="healthScoreTitle">Evaluating room consistency…</h4>
+                  <p id="healthScoreDesc">Compares latest valid extraction data against approved centralised reference values.</p>
+                  <div class="progress-bar"><div id="healthProgressFill" class="progress-fill" style="width:0%;"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Connected OTA Platforms</h2>
+                <p>Latest valid extraction status per channel.</p>
+              </div>
+            </div>
+            <div class="card-body no-pad">
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Platform</th><th>Rooms</th><th>Status</th><th>Last run</th></tr></thead>
+                  <tbody id="homeOtaRows"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Booking.com Room Inventory Distribution</h2>
+                <p>Structured unit counts extracted from Room Details (JSONB + relational storage).</p>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="inventoryChart" class="chart-list"><p class="empty-state">Loading room inventory…</p></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Active Alerts Snapshot</h2>
+                <p>Highest-priority unresolved inconsistencies.</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-goto="alerts" type="button">Resolve alerts →</button>
+            </div>
+            <div class="card-body">
+              <div id="homeAlertsList" class="alerts-stack"><p class="empty-state">Loading alerts…</p></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <div class="two-column">
-        <section class="panel">
-          <div class="section-heading"><div><p class="eyebrow">Follow-up</p><h2>Alerts</h2></div><span id="alertCount" class="count-chip">0</span></div>
-          <div id="alertsList" class="alerts-list"><p class="empty-state">Loading alerts…</p></div>
-        </section>
-
-        <section class="panel">
-          <div class="section-heading"><div><p class="eyebrow">Latest successful imports</p><h2>Extraction status</h2></div></div>
-          <div id="extractionList" class="extraction-list"><p class="empty-state">Loading extraction runs…</p></div>
-        </section>
-      </div>
-
-      <section class="panel mapping-panel">
-        <div class="section-heading">
-          <div><p class="eyebrow">Human reviewed</p><h2>Room mapping</h2></div>
+      <!-- ═══════════════ VIEW 2: ROOM DETAILS & REFERENCE ═══════════════ -->
+      <section id="view-rooms" class="view-section">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Room Details &amp; Centralised Reference</h1>
+            <p class="page-subtitle">Original OTA-specific room records stored without merging alongside your approved Centralised Reference baseline.</p>
+          </div>
+          <div class="header-controls">
+            <div class="seg-group">
+              <button class="seg-btn active" id="roomsViewCardsBtn" type="button">Cards</button>
+              <button class="seg-btn" id="roomsViewTableBtn" type="button">Table</button>
+              <button class="seg-btn" id="roomsViewRefBtn" type="button">Reference Baseline</button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="roomsApproveBaselineBtn" type="button">Approve Booking.com baseline</button>
+          </div>
         </div>
-        <p class="helper-text">Unmapped OTA rooms can be linked to an internal room identity. Suggestions use room-name overlap and available guest capacities; saving a mapping is a manual action.</p>
-        <div id="mappingList" class="mapping-list"><p class="empty-state">Loading room mappings…</p></div>
+
+        <div class="card" id="roomsFilterCard">
+          <div class="filter-bar">
+            <div class="field">
+              <label for="roomFilterOta">OTA Platform</label>
+              <select id="roomFilterOta"><option value="ALL">All OTAs</option></select>
+            </div>
+            <div class="field grow">
+              <label for="roomFilterSearch">Search room name or external ID</label>
+              <input id="roomFilterSearch" type="search" placeholder="e.g. Standard Queen or 469083405…">
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <span class="text-muted" id="roomFilterCount">0 rooms</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="roomsCardsPane" class="rooms-grid"></div>
+
+        <div id="roomsTablePane" class="card" style="display:none;">
+          <div class="card-body no-pad">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>OTA</th>
+                    <th>External ID</th>
+                    <th>Room Name</th>
+                    <th>Max Guests</th>
+                    <th>Adults</th>
+                    <th>Children</th>
+                    <th>Infants</th>
+                    <th>Inventory</th>
+                    <th>Notices</th>
+                    <th>Raw JSONB</th>
+                  </tr>
+                </thead>
+                <tbody id="roomsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div id="roomsRefPane" class="card" style="display:none;">
+          <div class="card-header">
+            <div>
+              <h2>Approved Centralised Reference Rooms</h2>
+              <p>Reference values represent your approved source of truth. Edit or approve any room baseline below.</p>
+            </div>
+            <button class="btn btn-navy btn-sm" id="refApproveAllBtn" type="button">Approve All from Booking.com</button>
+          </div>
+          <div class="card-body no-pad">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Internal Room Name</th>
+                    <th>Status</th>
+                    <th>Max Guests</th>
+                    <th>Adults</th>
+                    <th>Children</th>
+                    <th>Infants</th>
+                    <th>Inventory</th>
+                    <th>Mapped OTAs</th>
+                    <th>Approved By</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="referenceTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIEW 3: OTA COMPARISON MATRIX ═══════════════ -->
+      <section id="view-comparison" class="view-section">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Centralised Reference vs Booking.com</h1>
+            <p class="page-subtitle">Rule-based comparison between your Approved Centralised Reference and latest valid Booking.com extraction (extensible to Agoda &amp; Expedia).</p>
+          </div>
+          <div class="header-controls">
+            <label class="check-inline"><input type="checkbox" id="compareInventoryCheck"> Include inventory</label>
+            <div class="seg-group">
+              <button class="seg-btn active" id="cmpModeMatrixBtn" type="button">Matrix View</button>
+              <button class="seg-btn" id="cmpModeLogBtn" type="button">Detailed Log</button>
+            </div>
+            <button class="btn btn-primary btn-sm" id="cmpRunBtn" type="button">Run comparison now</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="filter-bar">
+            <div class="field">
+              <label for="cmpFilterStatus">Status</label>
+              <select id="cmpFilterStatus">
+                <option value="ALL">All statuses</option>
+                <option value="MISMATCH">Mismatch</option>
+                <option value="MATCH">Match</option>
+                <option value="MISSING">Missing</option>
+                <option value="PENDING">Pending</option>
+                <option value="NEEDS_MAPPING">Needs mapping</option>
+                <option value="NOT_COMPARABLE">Not comparable</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="cmpFilterAttr">Attribute</label>
+              <select id="cmpFilterAttr">
+                <option value="ALL">All attributes</option>
+                <option value="max_guests">Maximum guests</option>
+                <option value="max_adults">Maximum adults</option>
+                <option value="max_children">Maximum children</option>
+                <option value="max_infants">Maximum infants</option>
+                <option value="room_inventory">Room inventory</option>
+                <option value="room_name">Room name</option>
+              </select>
+            </div>
+            <div class="field grow">
+              <label for="cmpFilterSearch">Room search</label>
+              <input id="cmpFilterSearch" type="search" placeholder="Filter by room name…">
+            </div>
+          </div>
+
+          <div id="cmpMatrixWrap" class="table-wrap">
+            <table id="cmpMatrixTable">
+              <thead id="cmpMatrixHead"></thead>
+              <tbody id="cmpMatrixBody"></tbody>
+            </table>
+          </div>
+
+          <div id="cmpLogWrap" class="table-wrap" style="display:none;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Room</th>
+                  <th>Attribute</th>
+                  <th>Reference</th>
+                  <th>OTA Values</th>
+                  <th>Scope</th>
+                  <th>Status</th>
+                  <th>Compared</th>
+                </tr>
+              </thead>
+              <tbody id="cmpLogBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIEW 4: ALERTS & INCONSISTENCY ═══════════════ -->
+      <section id="view-alerts" class="view-section">
+        <div id="bookingOtaLanding" class="booking-ota-landing">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Alerts &amp; Inconsistency</h1>
+              <p class="page-subtitle">Review operational inconsistencies across connected OTA platforms.</p>
+            </div>
+          </div>
+          <div class="booking-ota-list">
+            <button id="openBookingAlertsBtn" class="booking-ota-entry" type="button">
+              <span class="ota-mark">B</span>
+              <span class="booking-ota-entry-text">
+                <strong>Booking.com</strong>
+                <small id="bookingLandingProperty">Property unavailable</small>
+              </span>
+              <span id="bookingLandingCount" class="booking-ota-count">0 open items</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="bookingAlertDetail" class="booking-alert-view" style="display:none;">
+        <div class="booking-alert-header">
+          <button id="backToOtaListBtn" class="booking-back-button" type="button">Alerts &amp; Inconsistency</button>
+          <div class="booking-alert-title">
+            <span class="ota-mark">B</span>
+            <div>
+              <h1>Booking.com</h1>
+              <p id="bookingPropertyName">Property unavailable</p>
+            </div>
+          </div>
+          <div class="booking-alert-meta">
+            <span class="booking-meta-item"><span>OTA</span><strong>Booking.com</strong></span>
+            <span class="booking-meta-item"><span>Last successful extraction</span><strong id="bookingLastExtraction">Unavailable</strong></span>
+            <span id="bookingMonitoringStatus" class="monitoring-status">Checking source</span>
+          </div>
+        </div>
+
+        <div id="bookingMismatchBanner" class="booking-mismatch-banner" style="display:none;"></div>
+        <div id="bookingSourceNotice" class="booking-source-notice" style="display:none;"></div>
+
+        <div class="hotel-central-room-section">
+          <div class="hotel-central-room-header">
+            <div>
+              <h2>Hotel central room details</h2>
+              <p>Hotel-side room values maintained in the central database. Approval status is shown per room.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="hotel-central-room-table">
+              <thead>
+                <tr>
+                  <th>Room name</th>
+                  <th>Max guests</th>
+                  <th>Adults</th>
+                  <th>Children</th>
+                  <th>Infants</th>
+                  <th>Inventory</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="hotelCentralRoomBody">
+                <tr><td colspan="8" class="empty-cell">Loading central room details.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="booking-overview" aria-label="Inconsistency overview">
+          <div><span>Verified items</span><strong id="bookingVerifiedCount">0</strong></div>
+          <div><span>In progress</span><strong id="bookingInProgressCount">0</strong></div>
+          <div><span>Missing items</span><strong id="bookingMissingCount">0</strong></div>
+          <div><span>Total checked</span><strong id="bookingTotalChecked">0</strong></div>
+        </div>
+
+        <div class="booking-alert-layout">
+          <aside class="booking-category-panel" aria-label="Booking.com information categories">
+            <h2>Information categories</h2>
+            <button class="booking-category active" type="button" data-booking-category="ALL">
+              <span>Detailed inconsistency records</span>
+              <strong id="bookingRecordCount">0</strong>
+            </button>
+            <div id="bookingCategoryList"></div>
+          </aside>
+
+          <div class="booking-alert-content">
+            <div id="bookingCategoryDetail" class="booking-category-detail"></div>
+
+            <div class="booking-record-section">
+              <div class="booking-record-toolbar">
+                <div>
+                  <h2>Detailed inconsistency records</h2>
+                  <p id="bookingRecordSubtitle">No inconsistency records available.</p>
+                </div>
+                <div class="booking-record-filters">
+                  <label for="bookingStatusFilter">Status</label>
+                  <select id="bookingStatusFilter">
+                    <option value="IN_PROGRESS" selected>In progress</option>
+                    <option value="VERIFIED">Verified</option>
+                    <option value="MISSING">Missing</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="booking-record-table">
+                  <thead>
+                    <tr>
+                      <th>Room or property</th>
+                      <th>Attribute</th>
+                      <th>Category</th>
+                      <th>Booking.com value</th>
+                      <th>Central database value</th>
+                      <th>Difference</th>
+                      <th>Status</th>
+                      <th>Last checked</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bookingRecordBody">
+                    <tr><td colspan="9" class="empty-cell">Loading Booking.com inconsistency records.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIEW 5: ROOM MAPPING ═══════════════ -->
+      <section id="view-mapping" class="view-section">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Room Mapping Workspace</h1>
+            <p class="page-subtitle">Link corresponding rooms across Booking.com (and future Agoda/Expedia channels) to shared Centralised identities without merging OTA records.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Unmapped / Review Required</h2>
+              <p>Suggestions use word overlap and occupancy capacity similarity. Human review is required before saving.</p>
+            </div>
+            <span class="badge badge-PENDING" id="unmappedCountBadge">0 unmapped</span>
+          </div>
+          <div class="card-body">
+            <div id="unmappedList" class="mapping-grid"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>All Active Room Mappings</h2>
+              <p>Current mapping relationships across latest valid OTA extractions.</p>
+            </div>
+          </div>
+          <div class="card-body no-pad">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Internal Room Identity</th>
+                    <th>OTA Platform</th>
+                    <th>OTA Room Name</th>
+                    <th>External ID</th>
+                    <th>Method</th>
+                    <th>Confidence</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="mappedTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIEW 6: EXTRACTIONS & SCHEDULER ═══════════════ -->
+      <section id="view-extractions" class="view-section">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Extractions &amp; Automated Scheduler</h1>
+            <p class="page-subtitle">Playwright automation passes extracted JSON directly into PostgreSQL (JSONB + relational columns). Failed runs never overwrite last known good data.</p>
+          </div>
+          <div class="header-controls">
+            <button class="btn btn-secondary btn-sm" id="importBackupJsonBtn" type="button">Import JSON backup</button>
+            <button class="btn btn-primary btn-sm" id="runLiveExtractBtn" type="button">Run Playwright extraction</button>
+          </div>
+        </div>
+
+        <div class="grid-even">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Periodic Monitoring Scheduler</h2>
+                <p>Overlap protection prevents concurrent Playwright runs.</p>
+              </div>
+              <label class="switch" title="Enable/Disable scheduler">
+                <input type="checkbox" id="schedEnabledToggle">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="card-body">
+              <div style="display:grid; gap:12px;">
+                <div class="field">
+                  <label for="schedIntervalSelect">Extraction checking frequency</label>
+                  <select id="schedIntervalSelect">
+                    <option value="15">Every 15 minutes (Inventory monitoring)</option>
+                    <option value="30">Every 30 minutes</option>
+                    <option value="60">Every 1 hour</option>
+                    <option value="360">Every 6 hours (Recommended)</option>
+                    <option value="720">Every 12 hours</option>
+                    <option value="1440">Once daily (24 hours)</option>
+                  </select>
+                </div>
+                <label class="check-inline"><input type="checkbox" id="schedCompareAfterCheck"> Automatically run comparison &amp; alert checks after extraction</label>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid var(--border); flex-wrap:wrap; gap:10px;">
+                  <div class="text-muted" id="schedTimingText">Loading scheduler status…</div>
+                  <button class="btn btn-navy btn-sm" id="saveSchedulerBtn" type="button">Save schedule</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Recommended Monitoring Policy</h2>
+                <p>Initial guidelines adjustable per business priority &amp; rate limits.</p>
+              </div>
+            </div>
+            <div class="card-body no-pad">
+              <table>
+                <thead><tr><th>Data Category</th><th>Suggested Frequency</th></tr></thead>
+                <tbody>
+                  <tr><td>Room names &amp; configuration</td><td><strong>Every 6 hours</strong></td></tr>
+                  <tr><td>Occupancy limits (guests/adults/children)</td><td><strong>Every 6 hours</strong></td></tr>
+                  <tr><td>Room inventory (when enabled)</td><td><strong>Every 15–30 minutes</strong></td></tr>
+                  <tr><td>Static attributes</td><td><strong>Once or twice daily</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Extraction Run History</h2>
+              <p>Includes successful, partial, and failed extraction runs with error details and raw JSONB payloads.</p>
+            </div>
+          </div>
+          <div class="card-body no-pad">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Property</th>
+                    <th>OTA Platform</th>
+                    <th>Trigger</th>
+                    <th>Status</th>
+                    <th>Rooms</th>
+                    <th>Duration</th>
+                    <th>Timestamp</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody id="extractionHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══════════════ VIEW 7: RULES & SETTINGS ═══════════════ -->
+      <section id="view-rules" class="view-section">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Comparison Rules &amp; System Settings</h1>
+            <p class="page-subtitle">Configure which room attributes trigger mismatch/missing alerts and check system security health.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Attribute Comparison Rules</h2>
+              <p>Changes take effect on the next comparison run. Rule-based checks run deterministically by default.</p>
+            </div>
+          </div>
+          <div class="card-body no-pad">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Attribute</th>
+                    <th>Enabled</th>
+                    <th>Alert on Mismatch</th>
+                    <th>Alert on Missing</th>
+                    <th>Severity</th>
+                    <th>Rationale</th>
+                  </tr>
+                </thead>
+                <tbody id="rulesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h2>Environment &amp; Security Checklist</h2></div>
+          <div class="card-body" id="settingsHealthBody">Loading health status…</div>
+        </div>
       </section>
     </main>
-    <footer>Data is read from PostgreSQL. This dashboard does not edit OTA listings.</footer>
+
+    <footer class="bk-footer" aria-hidden="true"></footer>
+    </div>
+
+    <!-- ═══════════════ MODAL: RAW JSONB VIEWER ═══════════════ -->
+    <div id="jsonModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-head">
+          <h3 id="jsonModalTitle">Raw JSONB Payload</h3>
+          <button class="modal-close" data-close-modal="jsonModal" type="button">×</button>
+        </div>
+        <div class="modal-body">
+          <pre id="jsonModalContent" class="json-pre"></pre>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost btn-sm" id="copyJsonBtn" type="button">Copy JSON</button>
+          <button class="btn btn-primary btn-sm" data-close-modal="jsonModal" type="button">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════ MODAL: AUTHORISED UPDATE WORKFLOW ═══════════════ -->
+    <div id="updateModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-head">
+          <h3>Authorised Update Request</h3>
+          <button class="modal-close" data-close-modal="updateModal" type="button">×</button>
+        </div>
+        <form id="updateForm">
+          <div class="modal-body">
+            <input type="hidden" id="updAlertId">
+            <div class="diff-strip" id="updDiffSummary"></div>
+            <div class="field">
+              <label for="updActionType">Approved Update Action</label>
+              <select id="updActionType">
+                <option value="MANUAL_OTA_UPDATE">Manual OTA Extranet Update (recommended when API is unavailable)</option>
+                <option value="REFERENCE_ADJUSTMENT">Accept Detected Value &amp; Update Central Reference</option>
+                <option value="AUTOMATED_UPDATE">Queue Automated OTA Update (requires configured API/permission)</option>
+              </select>
+            </div>
+            <div class="grid-even">
+              <div class="field">
+                <label for="updRequestedValue">Requested Value</label>
+                <input id="updRequestedValue" required>
+              </div>
+              <div class="field">
+                <label for="updInitiatedBy">Authorised By</label>
+                <input id="updInitiatedBy" value="Property Manager" required>
+              </div>
+            </div>
+            <div class="field">
+              <label for="updNotes">Notes / Instructions</label>
+              <textarea id="updNotes" rows="3" placeholder="Document reason or manual verification steps…"></textarea>
+            </div>
+            <label class="check-inline">
+              <input type="checkbox" id="updConfirmCheck" required>
+              I confirm this change is authorised and understand OTA updates require fresh extraction verification before resolving.
+            </label>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost btn-sm" data-close-modal="updateModal" type="button">Cancel</button>
+            <button class="btn btn-primary btn-sm" type="submit">Confirm &amp; Initiate Update</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ═══════════════ MODAL: EDIT REFERENCE ROOM ═══════════════ -->
+    <div id="refModal" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal">
+        <div class="modal-head">
+          <h3>Edit Centralised Reference Room</h3>
+          <button class="modal-close" data-close-modal="refModal" type="button">×</button>
+        </div>
+        <form id="refForm">
+          <div class="modal-body">
+            <input type="hidden" id="refId">
+            <div class="field">
+              <label for="refName">Internal Room Name</label>
+              <input id="refName" required>
+            </div>
+            <div class="grid-even">
+              <div class="field"><label for="refGuests">Max Guests</label><input id="refGuests" type="number" min="0"></div>
+              <div class="field"><label for="refAdults">Max Adults</label><input id="refAdults" type="number" min="0"></div>
+              <div class="field"><label for="refChildren">Max Children</label><input id="refChildren" type="number" min="0"></div>
+              <div class="field"><label for="refInfants">Max Infants</label><input id="refInfants" type="number" min="0"></div>
+              <div class="field"><label for="refInventory">Room Inventory</label><input id="refInventory" type="number" min="0"></div>
+              <div class="field"><label for="refApprovedBy">Approved By</label><input id="refApprovedBy" value="Property Manager"></div>
+            </div>
+            <label class="check-inline">
+              <input type="checkbox" id="refApprovedCheck">
+              Mark these reference attributes as APPROVED baseline
+            </label>
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost btn-sm" data-close-modal="refModal" type="button">Cancel</button>
+            <button class="btn btn-primary btn-sm" type="submit">Save &amp; Re-compare</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
     <script src="/script.js" defer></script>
   </body>
 </html>

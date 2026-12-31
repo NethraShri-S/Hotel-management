@@ -1,6 +1,9 @@
 const path = require('node:path');
 const { Pool } = require('pg');
-require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+require('dotenv').config({
+  path: path.resolve(__dirname, '..', '.env'),
+  override: true,
+});
 
 const required = ['DB_USER', 'DB_PASSWORD'];
 const missing = required.filter((name) => !process.env[name]);
