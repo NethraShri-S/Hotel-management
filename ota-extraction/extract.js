@@ -1,70 +1,111 @@
 
 const { chromium } = require('playwright');
+const fs = require('fs');
 
 async function main() {
-
+    // 1. Open existing browser profile
     const context = await chromium.launchPersistentContext(
         './booking-browser-profile',
-        { headless: false }
+        {
+            headless: false
+        }
     );
 
     const page = context.pages()[0] || await context.newPage();
 
-    // 1. Open hotel
-    await page.goto('https://admin.booking.com/hotel/hoteladmin/extranet_ng/manage/home.html?hotel_id=4690834&lang=xu&ses=d08105be7ac6f6605657102899f6f539', {
-        waitUntil: 'domcontentloaded'
-    });
+    try {
+        // 2. Open your hotel homepage
+        await page.goto('https://admin.booking.com/hotel/hoteladmin/extranet_ng/manage/home.html?hotel_id=4690834&lang=xu&ses=d08105be7ac6f6605657102899f6f539', {
+            waitUntil: 'domcontentloaded',
+            timeout: 60000
+        });
 
-// 1. Locate the actual Property button
-const propertyButton = page.locator(
-    'li[data-nav-tag="property_details"] button[data-test-id="item-link"]'
-);
+        // 3. Wait for page content
+        await page.locator('body').waitFor({
+            state: 'visible',
+            timeout: 30000
+        });
 
-// 2. Click Property
-await propertyButton.waitFor({ state: 'visible' });
-await propertyButton.click();
+        await page.waitForTimeout(3000);
 
-console.log('Property button clicked successfully');
+        console.log('Homepage loaded:', await page.title());
 
-// 3. Wait for the menu to update
-await page.waitForTimeout(2000);
+        // 4. Extract homepage information
+        const homepageData = await page.evaluate(() => {
 
-// 4. Find visible Room details elements
-const roomDetails = page.getByText('Room details', {
-    exact: true
-});
+            const getVisibleText = (elements) => {
+                return Array.from(elements)
+                    .filter(el => {
+                        return el.offsetWidth > 0 ||
+                               el.offsetHeight > 0;
+                    })
+                    .map(el => el.innerText.trim())
+                    .filter(Boolean);
+            };
 
-const count = await roomDetails.count();
+            // Page headings
+            const headings = getVisibleText(
+                document.querySelectorAll('h1, h2, h3, h4, h5, h6')
+            );
 
-console.log('Room details elements found:', count);
+            // Navigation items
+            const navigation = getVisibleText(
+                document.querySelectorAll(
+                    'nav a, nav button, ' +
+                    '[data-test-id="navigation-top-item"]'
+                )
+            );
 
-let visibleFound = false;
+            // Visible buttons
+            const buttons = getVisibleText(
+                document.querySelectorAll('button')
+            );
 
-for (let i = 0; i < count; i++) {
-    const item = roomDetails.nth(i);
+            // Links (remove query parameters for security)
+            const links = Array.from(
+                document.querySelectorAll('a')
+            )
+                .filter(el =>
+                    el.offsetWidth > 0 || el.offsetHeight > 0
+                )
+                .map(el => ({
+                    text: el.innerText.trim(),
+                    url: el.href
+                        ? new URL(el.href).origin +
+                          new URL(el.href).pathname
+                        : null
+                }))
+                .filter(el => el.text);
 
-    if (await item.isVisible()) {
-        console.log('Visible Room details element found!');
-        console.log(
-            await item.evaluate(el => el.parentElement.outerHTML)
+            return {
+                pageTitle: document.title,
+                extractedAt: new Date().toISOString(),
+                headings,
+                navigation,
+                buttons,
+                links
+            };
+        });
+
+        // 5. Save extracted data as JSON
+        fs.writeFileSync(
+            'booking_homepage_data.json',
+            JSON.stringify(homepageData, null, 2),
+            'utf8'
         );
 
-        visibleFound = true;
+        console.log('\nExtraction successful!');
+        console.log('File saved: booking_homepage_data.json');
+
+        console.log('\nExtracted information:');
+        console.log(JSON.stringify(homepageData, null, 2));
+
+    } catch (error) {
+        console.error('Extraction failed:', error.message);
     }
+
+    console.log('\nBrowser remains open. Press Ctrl+C to stop.');
+    await new Promise(() => {});
 }
 
-if (!visibleFound) {
-    console.log('Room details is still not visible.');
-
-    console.log(
-        'Current page content:',
-        (await page.locator('body').innerText()).slice(0, 4000)
-    );
-}
-
-console.log('Browser remains open.');
-await new Promise(() => {});
-
-}
-
-main().catch(console.error);
+main();

@@ -4,3 +4,6 @@ node_modules/
 !.env.example
 booking-browser-profile/
 npm-debug.log*
+booking-property-profile/
+booking_property_data.json
+booking_room_details.json

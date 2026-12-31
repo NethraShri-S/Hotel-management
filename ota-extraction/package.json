@@ -8,12 +8,15 @@
     "db:check": "node database/check.js",
     "db:init": "node database/init.js",
     "db:migrate": "node database/migrate.js",
+    "db:baseline-schema": "node database/initBaselineSchema.js",
     "db:create": "node database/createDatabase.js",
     "ingest:booking": "node backend/ingest.js",
     "extract:booking": "node room_details.js",
+    "extract:baseline": "node extractors/bookingFullExtractor.js",
     "db:verify-ingestion": "node database/verifyIngestion.js",
     "start": "node backend/server.js",
-    "db:demo-alert": "node database/createAlertDemo.js"
+    "db:demo-alert": "node database/createAlertDemo.js",
+    "extract:property": "node backend/extractPropertyData.js"
   },
   "keywords": [],
   "author": "",
