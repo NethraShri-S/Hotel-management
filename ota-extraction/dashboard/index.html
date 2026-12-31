@@ -3,39 +3,55 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>OTA Sync Extranet · Multi-OTA Consistency Monitor</title>
+    <title>Miami River Inn · Property Management</title>
     <link rel="stylesheet" href="/style.css">
   </head>
   <body>
+    <div id="loginScreen" class="login-screen">
+      <header class="login-header">
+        <div class="login-hotel-brand">
+          <img class="hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+          <strong id="loginHotelName">Miami River Inn</strong>
+        </div>
+        <span class="login-header-help">Sign in to manage your property</span>
+      </header>
+      <main class="login-main">
+        <form id="loginForm" class="login-form" autocomplete="on">
+          <h1>Sign in to manage your property</h1>
+          <label for="loginIdentifier">Hotel ID or username</label>
+          <input id="loginIdentifier" name="username" type="text" autocomplete="username" required placeholder="Hotel ID or username">
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required>
+          <p id="loginError" class="login-error" role="alert"></p>
+          <button class="login-submit" type="submit">Sign in</button>
+        </form>
+      </main>
+    </div>
+
+    <div id="appShell" class="app-shell">
     <header class="bk-header">
       <div class="bk-header-inner">
         <div class="bk-top-row">
           <div class="bk-brand">
             <a class="bk-logo" href="#home" data-tab="home">
-              <span class="bk-logo-badge">O</span>
-              <span>OTA Sync <span style="font-weight:400;opacity:0.85;">Extranet</span></span>
+              <img class="hotel-logo header-hotel-logo" src="/assets/river-inn-logo.svg" alt="River Inn Miami">
+              <strong id="headerPropertyName">Miami River Inn</strong>
             </a>
-            <div class="bk-property-chip" id="propertyChip">
-              <span style="opacity:0.75;">Property:</span>
-              <strong id="headerPropertyName">Loading…</strong>
-            </div>
           </div>
           <div class="bk-header-actions">
-            <span id="dbStatusPill" class="db-pill"><span class="db-dot"></span><span id="dbStatusText">Connecting…</span></span>
-            <button id="headerRunExtractBtn" class="btn btn-header" type="button" title="Run Playwright extraction from Booking.com">Run extraction</button>
-            <button id="headerRunCompareBtn" class="btn btn-header-accent" type="button">Run comparison</button>
-            <button id="headerRefreshBtn" class="btn btn-header" type="button" title="Refresh dashboard">Refresh</button>
+            <button id="signOutBtn" class="profile-signout" type="button" aria-label="Sign out" title="Sign out">
+              <span class="profile-signout-icon" aria-hidden="true">
+                <span class="profile-signout-head"></span>
+                <span class="profile-signout-body"></span>
+              </span>
+              <span class="profile-signout-dot" aria-hidden="true"></span>
+            </button>
           </div>
         </div>
 
         <nav class="bk-nav" aria-label="Extranet navigation">
-          <button class="nav-tab active" data-tab="home" type="button">Home</button>
-          <button class="nav-tab" data-tab="rooms" type="button">Room Details &amp; Reference</button>
-          <button class="nav-tab" data-tab="comparison" type="button">Centralised vs Booking.com</button>
-          <button class="nav-tab" data-tab="alerts" type="button">Alerts &amp; Updates <span id="navAlertBadge" class="nav-badge" style="display:none;">0</span></button>
-          <button class="nav-tab" data-tab="mapping" type="button">Room Mapping <span id="navMappingBadge" class="nav-badge yellow" style="display:none;">0</span></button>
-          <button class="nav-tab" data-tab="extractions" type="button">Extractions &amp; Scheduler</button>
-          <button class="nav-tab" data-tab="rules" type="button">Rules &amp; Settings</button>
+          <button class="nav-tab active" data-tab="home" type="button">Dashboard</button>
+          <button class="nav-tab" data-tab="alerts" type="button">Alerts &amp; Inconsistency <span id="navAlertBadge" class="nav-badge" style="display:none;">0</span></button>
         </nav>
       </div>
     </header>
@@ -102,7 +118,7 @@
                 <h2>Consistency Health Score</h2>
                 <p>Live attribute alignment across all mapped rooms and connected OTA platforms.</p>
               </div>
-              <button class="btn btn-ghost btn-sm" data-goto="comparison" type="button">Open matrix →</button>
+              <button class="btn btn-ghost btn-sm" data-goto="alerts" type="button">Open alerts →</button>
             </div>
             <div class="card-body">
               <div class="health-box">
@@ -125,7 +141,6 @@
                 <h2>Connected OTA Platforms</h2>
                 <p>Latest valid extraction status per channel.</p>
               </div>
-              <button class="btn btn-ghost btn-sm" data-goto="extractions" type="button">Manage →</button>
             </div>
             <div class="card-body no-pad">
               <div class="table-wrap">
@@ -145,7 +160,6 @@
                 <h2>Booking.com Room Inventory Distribution</h2>
                 <p>Structured unit counts extracted from Room Details (JSONB + relational storage).</p>
               </div>
-              <button class="btn btn-ghost btn-sm" data-goto="rooms" type="button">View all rooms →</button>
             </div>
             <div class="card-body">
               <div id="inventoryChart" class="chart-list"><p class="empty-state">Loading room inventory…</p></div>
@@ -334,100 +348,134 @@
         </div>
       </section>
 
-      <!-- ═══════════════ VIEW 4: ALERTS & UPDATES ═══════════════ -->
+      <!-- ═══════════════ VIEW 4: ALERTS & INCONSISTENCY ═══════════════ -->
       <section id="view-alerts" class="view-section">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">Alert Management &amp; Authorised Updates</h1>
-            <p class="page-subtitle">Review inconsistencies, initiate authorised updates, and verify changes through fresh extractions.</p>
-          </div>
-          <div class="header-controls">
-            <div class="seg-group">
-              <button class="seg-btn active" id="alertsTabBtn" type="button">Alerts</button>
-              <button class="seg-btn" id="updatesTabBtn" type="button">Update History</button>
+        <div id="bookingOtaLanding" class="booking-ota-landing">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">Alerts &amp; Inconsistency</h1>
+              <p class="page-subtitle">Review operational inconsistencies across connected OTA platforms.</p>
             </div>
           </div>
-        </div>
-
-        <div id="alertsPane">
-          <div class="card">
-            <div class="filter-bar">
-              <div class="field">
-                <label for="alertFilterStatus">Status</label>
-                <select id="alertFilterStatus">
-                  <option value="ALL">All statuses</option>
-                  <option value="ACTIVE">Active (Open/Review/Update)</option>
-                  <option value="OPEN">Open</option>
-                  <option value="UNDER_REVIEW">Under review</option>
-                  <option value="UPDATE_REQUESTED">Update requested</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="DISMISSED">Dismissed</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="alertFilterSeverity">Severity</label>
-                <select id="alertFilterSeverity">
-                  <option value="ALL">All severities</option>
-                  <option value="HIGH">High</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="LOW">Low</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="alertFilterOta">OTA Platform</label>
-                <select id="alertFilterOta"><option value="ALL">All OTAs</option></select>
-              </div>
-              <div class="field">
-                <label for="alertFilterAttr">Attribute</label>
-                <select id="alertFilterAttr">
-                  <option value="ALL">All attributes</option>
-                  <option value="max_guests">Max guests</option>
-                  <option value="max_adults">Max adults</option>
-                  <option value="max_children">Max children</option>
-                  <option value="max_infants">Max infants</option>
-                  <option value="room_inventory">Inventory</option>
-                </select>
-              </div>
-              <div class="field grow">
-                <label for="alertFilterSearch">Search</label>
-                <input id="alertFilterSearch" type="search" placeholder="Room name or description…">
-              </div>
-            </div>
-            <div class="card-body">
-              <div id="alertsList" class="alerts-stack"><p class="empty-state">Loading alerts…</p></div>
-            </div>
+          <div class="booking-ota-list">
+            <button id="openBookingAlertsBtn" class="booking-ota-entry" type="button">
+              <span class="ota-mark">B</span>
+              <span class="booking-ota-entry-text">
+                <strong>Booking.com</strong>
+                <small id="bookingLandingProperty">Property unavailable</small>
+              </span>
+              <span id="bookingLandingCount" class="booking-ota-count">0 open items</span>
+            </button>
           </div>
         </div>
 
-        <div id="updatesPane" style="display:none;">
-          <div class="callout info">
-            <div class="callout-content">
-              <strong>Update Verification Policy</strong>
-              <p>The system never edits OTA listings automatically without authorisation. Update statuses clearly distinguish between <b>Manual Action Required / Submitted</b> and <b>Verified</b> (confirmed via subsequent extraction).</p>
+        <div id="bookingAlertDetail" class="booking-alert-view" style="display:none;">
+        <div class="booking-alert-header">
+          <button id="backToOtaListBtn" class="booking-back-button" type="button">Alerts &amp; Inconsistency</button>
+          <div class="booking-alert-title">
+            <span class="ota-mark">B</span>
+            <div>
+              <h1>Booking.com</h1>
+              <p id="bookingPropertyName">Property unavailable</p>
             </div>
           </div>
-          <div class="card">
-            <div class="card-body no-pad">
+          <div class="booking-alert-meta">
+            <span class="booking-meta-item"><span>OTA</span><strong>Booking.com</strong></span>
+            <span class="booking-meta-item"><span>Last successful extraction</span><strong id="bookingLastExtraction">Unavailable</strong></span>
+            <span id="bookingMonitoringStatus" class="monitoring-status">Checking source</span>
+          </div>
+        </div>
+
+        <div id="bookingMismatchBanner" class="booking-mismatch-banner" style="display:none;"></div>
+        <div id="bookingSourceNotice" class="booking-source-notice" style="display:none;"></div>
+
+        <div class="hotel-central-room-section">
+          <div class="hotel-central-room-header">
+            <div>
+              <h2>Hotel central room details</h2>
+              <p>Hotel-side room values maintained in the central database. Approval status is shown per room.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="hotel-central-room-table">
+              <thead>
+                <tr>
+                  <th>Room name</th>
+                  <th>Max guests</th>
+                  <th>Adults</th>
+                  <th>Children</th>
+                  <th>Infants</th>
+                  <th>Inventory</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="hotelCentralRoomBody">
+                <tr><td colspan="8" class="empty-cell">Loading central room details.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="booking-overview" aria-label="Inconsistency overview">
+          <div><span>Verified items</span><strong id="bookingVerifiedCount">0</strong></div>
+          <div><span>In progress</span><strong id="bookingInProgressCount">0</strong></div>
+          <div><span>Missing items</span><strong id="bookingMissingCount">0</strong></div>
+          <div><span>Total checked</span><strong id="bookingTotalChecked">0</strong></div>
+        </div>
+
+        <div class="booking-alert-layout">
+          <aside class="booking-category-panel" aria-label="Booking.com information categories">
+            <h2>Information categories</h2>
+            <button class="booking-category active" type="button" data-booking-category="ALL">
+              <span>Detailed inconsistency records</span>
+              <strong id="bookingRecordCount">0</strong>
+            </button>
+            <div id="bookingCategoryList"></div>
+          </aside>
+
+          <div class="booking-alert-content">
+            <div id="bookingCategoryDetail" class="booking-category-detail"></div>
+
+            <div class="booking-record-section">
+              <div class="booking-record-toolbar">
+                <div>
+                  <h2>Detailed inconsistency records</h2>
+                  <p id="bookingRecordSubtitle">No inconsistency records available.</p>
+                </div>
+                <div class="booking-record-filters">
+                  <label for="bookingStatusFilter">Status</label>
+                  <select id="bookingStatusFilter">
+                    <option value="IN_PROGRESS" selected>In progress</option>
+                    <option value="VERIFIED">Verified</option>
+                    <option value="MISSING">Missing</option>
+                  </select>
+                </div>
+              </div>
+
               <div class="table-wrap">
-                <table>
+                <table class="booking-record-table">
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>Room · Attribute</th>
-                      <th>OTA Platform</th>
-                      <th>Previous</th>
-                      <th>Requested</th>
-                      <th>Action Type</th>
+                      <th>Room or property</th>
+                      <th>Attribute</th>
+                      <th>Category</th>
+                      <th>Booking.com value</th>
+                      <th>Central database value</th>
+                      <th>Difference</th>
                       <th>Status</th>
-                      <th>Initiated</th>
-                      <th>Verified</th>
+                      <th>Last checked</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
-                  <tbody id="updatesTableBody"></tbody>
+                  <tbody id="bookingRecordBody">
+                    <tr><td colspan="9" class="empty-cell">Loading Booking.com inconsistency records.</td></tr>
+                  </tbody>
                 </table>
               </div>
             </div>
           </div>
+        </div>
         </div>
       </section>
 
@@ -622,9 +670,8 @@
       </section>
     </main>
 
-    <footer class="bk-footer">
-      Centralised Multi-OTA Hotel Management &amp; Consistency Monitoring System · PostgreSQL JSONB + Relational Storage · Authorised updates only
-    </footer>
+    <footer class="bk-footer" aria-hidden="true"></footer>
+    </div>
 
     <!-- ═══════════════ MODAL: RAW JSONB VIEWER ═══════════════ -->
     <div id="jsonModal" class="modal-backdrop" role="dialog" aria-modal="true">

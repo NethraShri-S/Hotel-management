@@ -564,6 +564,274 @@ app.post('/api/comparisons/run', asyncRoute(async (req, res) => {
   res.json({ message: 'Comparison run complete.', ...result });
 }));
 
+// ── Booking.com Alerts & Inconsistency View ───────────────────────────────
+app.get('/api/booking-com/consistency', asyncRoute(async (_req, res) => {
+  const bookingSource = await pool.query(`
+    SELECT s.ota_id, s.ota_name
+      FROM ota_sources s
+     WHERE lower(s.ota_name) = 'booking.com'
+     LIMIT 1
+  `);
+
+  if (bookingSource.rowCount === 0) {
+    return res.json({
+      otaName: 'Booking.com',
+      propertyName: null,
+      lastSuccessfulExtraction: null,
+      monitoringStatus: 'NOT_CONFIGURED',
+      overview: { verified: 0, inProgress: 0, missing: 0, totalChecked: 0 },
+      categories: [],
+      records: [],
+    });
+  }
+
+  const otaId = bookingSource.rows[0].ota_id;
+  const latestPropertyResult = await pool.query(`
+    SELECT p.property_id, p.property_name
+      FROM extraction_runs e
+      JOIN properties p ON p.property_id = e.property_id
+     WHERE e.ota_id = $1
+       AND e.extraction_status = 'SUCCESS'
+     ORDER BY e.extracted_at DESC, e.extraction_id DESC
+     LIMIT 1
+  `, [otaId]);
+
+  const propertyId = latestPropertyResult.rows[0]?.property_id || null;
+  const propertyName = latestPropertyResult.rows[0]?.property_name || null;
+
+  const extractionResult = await pool.query(`
+    SELECT extraction_id, extraction_status, extracted_at, trigger_type,
+           total_rooms_found, error_message, duration_ms
+      FROM extraction_runs
+     WHERE ota_id = $1
+       AND ($2::bigint IS NULL OR property_id = $2)
+     ORDER BY extracted_at DESC, extraction_id DESC
+     LIMIT 1
+  `, [otaId, propertyId]);
+
+  const latestExtraction = extractionResult.rows[0] || null;
+
+  const successResult = await pool.query(`
+    SELECT extracted_at, extraction_id, total_rooms_found
+      FROM extraction_runs
+     WHERE ota_id = $1
+       AND ($2::bigint IS NULL OR property_id = $2)
+       AND extraction_status = 'SUCCESS'
+     ORDER BY extracted_at DESC, extraction_id DESC
+     LIMIT 1
+  `, [otaId, propertyId]);
+
+  const comparisonResult = await pool.query(`
+    WITH latest AS (
+      SELECT DISTINCT ON (canonical_room_id, attribute_name)
+             comparison_id, canonical_room_id, attribute_name,
+             compared_values, reference_value, comparison_scope,
+             comparison_status, compared_at
+        FROM comparison_results
+       WHERE canonical_room_id IS NOT NULL
+       ORDER BY canonical_room_id, attribute_name, compared_at DESC, comparison_id DESC
+    )
+    SELECT l.*, c.property_id, c.internal_room_name,
+           a.alert_id, a.status AS alert_status, a.notes, a.updated_at AS alert_updated_at
+      FROM latest l
+      JOIN canonical_rooms c ON c.canonical_room_id = l.canonical_room_id
+      LEFT JOIN LATERAL (
+        SELECT alert_id, status, notes, updated_at
+          FROM alerts
+         WHERE canonical_room_id = l.canonical_room_id
+           AND attribute_name = l.attribute_name
+         ORDER BY detected_at DESC, alert_id DESC
+         LIMIT 1
+      ) a ON TRUE
+     WHERE c.property_id = $1
+  `, [propertyId]);
+
+  const relevantComparisons = comparisonResult.rows.filter((row) =>
+    ['MATCH', 'MISMATCH', 'MISSING'].includes(row.comparison_status)
+  );
+
+  const activeAlertIds = new Set(
+    comparisonResult.rows
+      .filter((row) => ['OPEN', 'UNDER_REVIEW', 'UPDATE_REQUESTED'].includes(row.alert_status))
+      .map((row) => row.alert_id)
+  );
+
+  const verified = relevantComparisons.filter((row) => row.comparison_status === 'MATCH').length;
+  const missing = relevantComparisons.filter((row) => row.comparison_status === 'MISSING').length;
+  const inProgress = relevantComparisons.filter((row) =>
+    row.comparison_status === 'MISMATCH' ||
+    (row.comparison_status === 'MATCH' && activeAlertIds.has(row.alert_id))
+  ).length;
+
+  const roomResult = await pool.query(`
+    SELECT r.room_id, r.external_room_id, r.room_name, r.max_guests,
+           r.max_adults, r.max_children, r.max_infants, r.room_inventory,
+           r.missing_photo_notice, r.extra_attributes, r.raw_details,
+           c.canonical_room_id, c.internal_room_name,
+           e.extraction_id, e.extracted_at
+      FROM extraction_runs e
+      JOIN ota_rooms r ON r.extraction_id = e.extraction_id
+      LEFT JOIN room_mappings m ON m.room_id = r.room_id
+      LEFT JOIN canonical_rooms c ON c.canonical_room_id = m.canonical_room_id
+     WHERE e.ota_id = $1
+       AND e.property_id = $2
+       AND e.extraction_status = 'SUCCESS'
+       AND e.extraction_id = (
+         SELECT extraction_id
+           FROM extraction_runs
+          WHERE ota_id = $1 AND property_id = $2 AND extraction_status = 'SUCCESS'
+          ORDER BY extracted_at DESC, extraction_id DESC
+          LIMIT 1
+       )
+     ORDER BY r.room_name, r.room_id
+  `, [otaId, propertyId]);
+
+  const records = relevantComparisons
+    .map((row) => {
+      const otaValues = row.compared_values || {};
+      const otaValue = Object.values(otaValues).find((value) => value !== null && value !== undefined) ?? null;
+      const status = row.comparison_status === 'MISSING'
+        ? 'MISSING'
+        : (row.comparison_status === 'MISMATCH' ? 'IN_PROGRESS' : 'VERIFIED');
+      return {
+        comparisonId: row.comparison_id,
+        roomName: row.internal_room_name,
+        attributeName: row.attribute_name,
+        category: ['room_name', 'max_guests', 'max_adults', 'max_children', 'max_infants', 'room_inventory'].includes(row.attribute_name)
+          ? 'Room details'
+          : 'General information',
+        otaValue,
+        comparedValues: otaValues,
+        referenceValue: row.reference_value,
+        differenceDetected: row.comparison_status === 'MISSING'
+          ? 'The reference or OTA value is unavailable for this attribute.'
+          : (row.comparison_status === 'MISMATCH'
+            ? 'The Booking.com value differs from the approved reference value.'
+            : 'No difference detected between the Booking.com value and approved reference.'),
+        status,
+        alertStatus: row.alert_status || null,
+        lastChecked: row.compared_at,
+        alertId: row.alert_id || null,
+      };
+    })
+    .sort((a, b) => {
+      const rank = { MISSING: 0, IN_PROGRESS: 1, VERIFIED: 2 };
+      return rank[a.status] - rank[b.status] || a.roomName.localeCompare(b.roomName) || a.attributeName.localeCompare(b.attributeName);
+    });
+
+  const roomDetailsFields = [
+    ['room_name', 'Room name'],
+    ['max_guests', 'Maximum guests'],
+    ['max_adults', 'Maximum adults'],
+    ['max_children', 'Maximum children'],
+    ['max_infants', 'Maximum infants'],
+    ['room_inventory', 'Room inventory'],
+  ];
+
+  const roomStatus = missing > 0
+    ? 'MISSING'
+    : (inProgress > 0 ? 'IN_PROGRESS' : (roomResult.rowCount > 0 ? 'VERIFIED' : 'MISSING'));
+
+  const categories = [
+    {
+      name: 'General information and property status',
+      available: Boolean(propertyName),
+      status: successResult.rowCount > 0 ? 'VERIFIED' : 'MISSING',
+      itemCount: propertyName ? 1 : 0,
+      details: propertyName ? [{ label: 'Property name', value: propertyName }] : [],
+    },
+    {
+      name: 'Room details',
+      available: roomResult.rowCount > 0,
+      status: roomStatus,
+      itemCount: roomResult.rowCount * roomDetailsFields.length,
+      details: roomResult.rows.flatMap((room) => roomDetailsFields.map(([field, label]) => ({
+        label: `${room.room_name} — ${label}`,
+        value: room[field] ?? null,
+        roomName: room.room_name,
+      }))),
+    },
+    {
+      name: 'Room amenities',
+      available: roomResult.rows.some((room) => room.extra_attributes && Object.keys(room.extra_attributes).length > 0),
+      status: 'MISSING',
+      itemCount: roomResult.rows.reduce((count, room) => count + Object.keys(room.extra_attributes || {}).length, 0),
+      details: roomResult.rows.flatMap((room) => Object.entries(room.extra_attributes || {}).map(([label, value]) => ({
+        label,
+        value,
+        roomName: room.room_name,
+      }))),
+    },
+    {
+      name: 'Facilities and services',
+      available: false,
+      status: 'MISSING',
+      itemCount: 0,
+      details: [],
+    },
+    {
+      name: 'Photos',
+      available: roomResult.rowCount > 0,
+      status: roomResult.rows.some((room) => room.missing_photo_notice) ? 'MISSING' : (roomResult.rowCount > 0 ? 'VERIFIED' : 'MISSING'),
+      itemCount: roomResult.rows.filter((room) => room.missing_photo_notice).length,
+      details: roomResult.rows.map((room) => ({
+        label: `${room.room_name} — Missing photo notice`,
+        value: room.missing_photo_notice ? 'Missing photo notice reported by Booking.com' : 'No missing photo notice reported',
+        roomName: room.room_name,
+      })),
+    },
+    {
+      name: 'Property policies',
+      available: false,
+      status: 'MISSING',
+      itemCount: 0,
+      details: [],
+    },
+    {
+      name: 'Reservation policies',
+      available: false,
+      status: 'MISSING',
+      itemCount: 0,
+      details: [],
+    },
+    {
+      name: 'Property description',
+      available: false,
+      status: 'MISSING',
+      itemCount: 0,
+      details: [],
+    },
+    {
+      name: 'Room descriptions',
+      available: false,
+      status: 'MISSING',
+      itemCount: 0,
+      details: [],
+    },
+  ];
+
+  let monitoringStatus = 'NO_EXTRACTION';
+  if (latestExtraction?.extraction_status === 'SUCCESS') monitoringStatus = 'MONITORING';
+  if (latestExtraction?.extraction_status === 'PARTIAL') monitoringStatus = 'PARTIAL_EXTRACTION';
+  if (latestExtraction?.extraction_status === 'FAILED') monitoringStatus = 'EXTRACTION_FAILED';
+
+  return res.json({
+    otaName: 'Booking.com',
+    propertyName,
+    lastSuccessfulExtraction: successResult.rows[0]?.extracted_at || null,
+    latestExtraction,
+    monitoringStatus,
+    overview: {
+      verified,
+      inProgress,
+      missing,
+      totalChecked: relevantComparisons.length,
+    },
+    categories,
+    records,
+  });
+}));
+
 // ── Alerts & Authorised Update Workflow ────────────────────────────────────
 app.get('/api/alerts', asyncRoute(async (req, res) => {
   const { status, severity, ota, attribute, propertyId, q } = req.query;
