@@ -323,10 +323,6 @@ function renderHome() {
 
   renderOtaOverviewCards();
 
-  // Baseline approval banner
-  const unapproved = Number(s.total_canonical_rooms || 0) > 0 && Number(s.approved_references || 0) < Number(s.total_canonical_rooms || 0);
-  $('#baselineCallout').style.display = unapproved ? 'flex' : 'none';
-
   // Health score
   const matched = Number(s.matched_attributes || 0);
   const mismatched = Number(s.mismatches || 0);
@@ -340,14 +336,14 @@ function renderHome() {
   fill.className = `progress-fill ${pct >= 90 ? '' : pct >= 70 ? 'warn' : 'bad'}`;
 
   if (denom === 0) {
-    $('#healthScoreTitle').textContent = 'Baseline review pending';
-    $('#healthScoreDesc').textContent = 'Approve Booking.com rooms as your Centralised Reference or connect a second OTA to compute consistency score.';
+    $('#healthScoreTitle').textContent = 'Waiting for extracted room data';
+    $('#healthScoreDesc').textContent = 'A successful Booking.com extraction will automatically populate the Centralised Reference baseline.';
   } else if (mismatched === 0 && missing === 0) {
     $('#healthScoreTitle').textContent = 'All comparable attributes aligned';
-    $('#healthScoreDesc').textContent = `${matched} of ${denom} checked attributes match across your approved reference and mapped OTAs.`;
+    $('#healthScoreDesc').textContent = `${matched} of ${denom} checked attributes match the Centralised Reference baseline and mapped OTAs.`;
   } else {
     $('#healthScoreTitle').textContent = `${mismatched + missing} attribute issue(s) need attention`;
-    $('#healthScoreDesc').textContent = 'Review the inconsistent attribute values against the approved centralised reference.';
+    $('#healthScoreDesc').textContent = 'Review the inconsistent attribute values against the Centralised Reference baseline.';
   }
 
   // Home OTA table
@@ -419,7 +415,7 @@ function renderRoomsView() {
             <div class="room-spec-item"><span>Max adults</span><strong>${esc(r.max_adults ?? '—')}</strong></div>
             <div class="room-spec-item"><span>Max children</span><strong>${esc(r.max_children ?? '—')}</strong></div>
             <div class="room-spec-item"><span>Max infants</span><strong>${esc(r.max_infants ?? '—')}</strong></div>
-            <div class="room-spec-item"><span>Ref status</span><strong>${r.reference_approved ? '✓ Approved' : 'Draft'}</strong></div>
+            <div class="room-spec-item"><span>Reference</span><strong>${r.reference_approved ? '✓ Booking.com baseline' : 'Waiting for extraction'}</strong></div>
           </div>
           <div class="room-card-footer">
             <span class="text-muted">${esc(r.internal_room_name ? `Mapped: ${r.internal_room_name}` : 'Unmapped')}</span>
@@ -450,7 +446,7 @@ function renderRoomsView() {
     ? state.references.map((ref) => `
         <tr>
           <td><strong>${esc(ref.internal_room_name)}</strong><div class="text-muted">${esc(ref.property_name)}</div></td>
-          <td><span class="badge badge-${ref.reference_approved ? 'APPROVED' : 'DRAFT'}">${ref.reference_approved ? 'APPROVED' : 'DRAFT'}</span></td>
+          <td><span class="badge badge-${ref.reference_approved ? 'APPROVED' : 'DRAFT'}">${ref.reference_approved ? 'ACTIVE' : 'WAITING'}</span></td>
           <td>${esc(ref.max_guests ?? '—')}</td>
           <td>${esc(ref.max_adults ?? '—')}</td>
           <td>${esc(ref.max_children ?? '—')}</td>
@@ -458,9 +454,9 @@ function renderRoomsView() {
           <td>${esc(ref.room_inventory ?? '—')}</td>
           <td>${(ref.mapped_otas || []).map((m) => `<span class="badge ${otaBadgeClass(m.ota_name)}" style="margin:2px;">${esc(m.ota_name)}</span>`).join('')}</td>
           <td class="text-muted">${ref.approved_by ? `${esc(ref.approved_by)}<br>${esc(fmtDate(ref.approved_at))}` : '—'}</td>
-          <td><button class="btn btn-secondary btn-sm edit-ref-btn" data-ref-id="${esc(ref.canonical_room_id)}" type="button">Edit / Approve</button></td>
+          <td><button class="btn btn-secondary btn-sm edit-ref-btn" data-ref-id="${esc(ref.canonical_room_id)}" type="button">Edit</button></td>
         </tr>`).join('')
-    : '<tr><td colspan="10" class="empty-cell">No centralised reference rooms yet. Run a comparison or approve baseline first.</td></tr>';
+    : '<tr><td colspan="10" class="empty-cell">No centralised reference rooms yet. A successful Booking.com extraction will populate the baseline automatically.</td></tr>';
 }
 
 // ── View 3: OTA Comparison Matrix ─────────────────────────────────────────
@@ -491,7 +487,7 @@ function renderComparisonView() {
       if (attrFilter !== 'ALL' && attr !== attrFilter) continue;
       if (statusFilter !== 'ALL' && data.status !== statusFilter) continue;
       matrixRows.push(`<tr>
-        <td><strong>${esc(room.internalRoomName)}</strong>${room.referenceApproved ? '' : ' <span class="badge badge-DRAFT" style="font-size:10px;">Unapproved ref</span>'}</td>
+        <td><strong>${esc(room.internalRoomName)}</strong>${room.referenceApproved ? '' : ' <span class="badge badge-DRAFT" style="font-size:10px;">No baseline</span>'}</td>
         <td>${esc(ATTR_LABELS[attr] || attr)}</td>
         <td class="matrix-cell-ref">${esc(fmtVal(data.referenceValue))}</td>
         ${otas.map((o) => {
@@ -881,7 +877,7 @@ function renderBookingConsistencyView() {
           <td>${esc(room.max_children ?? '—')}</td>
           <td>${esc(room.max_infants ?? '—')}</td>
           <td>${esc(room.room_inventory ?? '—')}</td>
-          <td><span class="booking-status ${room.reference_approved ? 'status-verified' : 'status-in_progress'}">${room.reference_approved ? 'Approved' : 'Hotel data not approved'}</span></td>
+          <td><span class="booking-status ${room.reference_approved ? 'status-verified' : 'status-in_progress'}">${room.reference_approved ? 'Booking.com baseline' : 'Waiting for extraction'}</span></td>
           <td><button class="booking-action booking-action-secondary edit-ref-btn" data-ref-id="${esc(room.canonical_room_id)}" type="button">Edit room</button></td>
         </tr>`).join('')
     : '<tr><td colspan="8" class="empty-cell">No hotel central room records are available.</td></tr>';
@@ -1153,19 +1149,6 @@ async function runLiveExtraction() {
   }
 }
 
-async function approveBaseline() {
-  try {
-    const res = await api('/api/reference/approve-baseline', {
-      method: 'POST',
-      body: JSON.stringify({ approvedBy: 'Property Manager' }),
-    });
-    toast(res.message, 'success');
-    await loadAllData();
-  } catch (e) {
-    toast(e.message, 'error');
-  }
-}
-
 // ── Event Wiring ──────────────────────────────────────────────────────────
 function wireEvents() {
   // Navigation tabs
@@ -1229,10 +1212,6 @@ function wireEvents() {
   });
 
 
-  // Baseline approval buttons
-  $('#calloutApproveBtn').addEventListener('click', () => { state.roomsView = 'ref'; switchTab('rooms'); renderRoomsView(); });
-  $('#roomsApproveBaselineBtn').addEventListener('click', approveBaseline);
-  $('#refApproveAllBtn').addEventListener('click', approveBaseline);
   $('#homeGoAlertsBtn').addEventListener('click', () => switchTab('alerts'));
 
   // Rooms sub-views & filters
@@ -1394,8 +1373,6 @@ function wireEvents() {
       $('#refChildren').value = ref.max_children ?? '';
       $('#refInfants').value = ref.max_infants ?? '';
       $('#refInventory').value = ref.room_inventory ?? '';
-      $('#refApprovedBy').value = ref.approved_by || 'Property Manager';
-      $('#refApprovedCheck').checked = Boolean(ref.reference_approved);
       openModal('refModal');
       return;
     }
@@ -1494,8 +1471,6 @@ function wireEvents() {
           maxChildren: $('#refChildren').value,
           maxInfants: $('#refInfants').value,
           roomInventory: $('#refInventory').value,
-          approvedBy: $('#refApprovedBy').value.trim(),
-          referenceApproved: $('#refApprovedCheck').checked,
         }),
       });
       closeModal('refModal');

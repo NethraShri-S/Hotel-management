@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const pool = require('../../database/connection');
+const { syncBookingBaseline } = require('./comparisonEngine');
 
 const DEFAULT_JSON_PATH = path.resolve(__dirname, '..', '..', 'booking_room_details.json');
 
@@ -253,6 +254,10 @@ async function ingestPayload(payload, options = {}) {
         );
       }
 
+      if (extractionStatus === 'SUCCESS' && input.otaName.toLowerCase() === 'booking.com') {
+        await syncBookingBaseline(client, propertyId, existingExtractionId);
+      }
+
       await client.query('COMMIT');
       return {
         duplicate: true,
@@ -299,6 +304,10 @@ async function ingestPayload(payload, options = {}) {
           JSON.stringify(room.rawDetails),
         ]
       );
+    }
+
+    if (extractionStatus === 'SUCCESS' && input.otaName.toLowerCase() === 'booking.com') {
+      await syncBookingBaseline(client, propertyId, extractionId);
     }
 
     await client.query('COMMIT');

@@ -78,14 +78,6 @@
           </div>
         </div>
 
-        <div id="baselineCallout" class="callout" style="display:none;">
-          <div class="callout-content">
-            <strong>Action recommended: Approve your Centralised Reference Baseline</strong>
-            <p>Review the latest verified Booking.com room extraction and approve it as the reference baseline so every future OTA extraction is compared against approved values — not just the first run.</p>
-          </div>
-          <button class="btn btn-navy btn-sm" id="calloutApproveBtn" type="button">Review &amp; Approve Baseline</button>
-        </div>
-
         <div class="kpi-grid-primary">
           <div class="kpi-card">
             <div class="kpi-label">Properties monitored
@@ -146,7 +138,7 @@
             </div>
             <div class="health-details">
               <h4 id="healthScoreTitle">Evaluating room consistency…</h4>
-              <p id="healthScoreDesc">Compares latest valid extraction data against approved centralised reference values.</p>
+              <p id="healthScoreDesc">Compares latest valid OTA data against the Centralised Reference baseline.</p>
               <div class="progress-bar"><div id="healthProgressFill" class="progress-fill" style="width:0%;"></div></div>
             </div>
           </aside>
@@ -190,7 +182,7 @@
         <div class="page-header">
           <div>
             <h1 class="page-title">Room Details &amp; Centralised Reference</h1>
-            <p class="page-subtitle">Original OTA-specific room records stored without merging alongside your approved Centralised Reference baseline.</p>
+            <p class="page-subtitle">The latest successful Booking.com extraction automatically supplies the Centralised Reference baseline; OTA room records remain separate.</p>
           </div>
           <div class="header-controls">
             <div class="seg-group">
@@ -198,7 +190,6 @@
               <button class="seg-btn" id="roomsViewTableBtn" type="button">Table</button>
               <button class="seg-btn" id="roomsViewRefBtn" type="button">Reference Baseline</button>
             </div>
-            <button class="btn btn-primary btn-sm" id="roomsApproveBaselineBtn" type="button">Approve Booking.com baseline</button>
           </div>
         </div>
 
@@ -248,10 +239,9 @@
         <div id="roomsRefPane" class="card" style="display:none;">
           <div class="card-header">
             <div>
-              <h2>Approved Centralised Reference Rooms</h2>
-              <p>Reference values represent your approved source of truth. Edit or approve any room baseline below.</p>
+              <h2>Centralised Reference Rooms</h2>
+              <p>Reference values sync automatically from the latest successful Booking.com extraction.</p>
             </div>
-            <button class="btn btn-navy btn-sm" id="refApproveAllBtn" type="button">Approve All from Booking.com</button>
           </div>
           <div class="card-body no-pad">
             <div class="table-wrap">
@@ -259,14 +249,14 @@
                 <thead>
                   <tr>
                     <th>Internal Room Name</th>
-                    <th>Status</th>
+                    <th>Baseline</th>
                     <th>Max Guests</th>
                     <th>Adults</th>
                     <th>Children</th>
                     <th>Infants</th>
                     <th>Inventory</th>
                     <th>Mapped OTAs</th>
-                    <th>Approved By</th>
+                    <th>Source / Updated</th>
                     <th>Action</th>
                   </tr>
                 </thead>
@@ -281,8 +271,8 @@
       <section id="view-comparison" class="view-section">
         <div class="page-header">
           <div>
-            <h1 class="page-title">Centralised Reference vs Booking.com</h1>
-            <p class="page-subtitle">Rule-based comparison between your Approved Centralised Reference and latest valid Booking.com extraction (extensible to Agoda &amp; Expedia).</p>
+            <h1 class="page-title">Centralised Reference Comparison</h1>
+            <p class="page-subtitle">Compare the latest Booking.com baseline with mapped rooms from other OTA platforms.</p>
           </div>
           <div class="header-controls">
             <label class="check-inline"><input type="checkbox" id="compareInventoryCheck"> Include inventory</label>
@@ -713,12 +703,8 @@
               <div class="field"><label for="refChildren">Max Children</label><input id="refChildren" type="number" min="0"></div>
               <div class="field"><label for="refInfants">Max Infants</label><input id="refInfants" type="number" min="0"></div>
               <div class="field"><label for="refInventory">Room Inventory</label><input id="refInventory" type="number" min="0"></div>
-              <div class="field"><label for="refApprovedBy">Approved By</label><input id="refApprovedBy" value="Property Manager"></div>
             </div>
-            <label class="check-inline">
-              <input type="checkbox" id="refApprovedCheck">
-              Mark these reference attributes as APPROVED baseline
-            </label>
+            <p class="text-muted">These edits remain until the next successful Booking.com extraction refreshes the baseline.</p>
           </div>
           <div class="modal-foot">
             <button class="btn btn-ghost btn-sm" data-close-modal="refModal" type="button">Cancel</button>

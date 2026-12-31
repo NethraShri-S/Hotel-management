@@ -48,34 +48,47 @@ async function latestRooms(client, propertyId) {
   return result.rows;
 }
 
-async function ensureBookingCanonicalMappings(client, propertyId) {
+async function syncBookingBaseline(client, propertyId, extractionId = null) {
   const result = await client.query(
     `WITH latest_booking AS (
        SELECT e.extraction_id
          FROM extraction_runs e
          JOIN ota_sources s ON s.ota_id = e.ota_id
         WHERE e.property_id = $1
-          AND lower(s.ota_name) = lower($2)
+          AND lower(s.ota_name) = lower('Booking.com')
           AND e.extraction_status = 'SUCCESS'
+          AND ($2::bigint IS NULL OR e.extraction_id = $2::bigint)
         ORDER BY e.extracted_at DESC, e.extraction_id DESC
         LIMIT 1
      )
      SELECT r.room_id, r.room_name, r.max_guests, r.max_adults,
-            r.max_children, r.max_infants, r.room_inventory
+            r.max_children, r.max_infants, r.room_inventory,
+            r.external_room_id, r.extra_attributes
        FROM latest_booking l
        JOIN ota_rooms r ON r.extraction_id = l.extraction_id
-       LEFT JOIN room_mappings m ON m.room_id = r.room_id
-      WHERE m.mapping_id IS NULL AND r.room_name IS NOT NULL`,
-    [propertyId, 'Booking.com']
+      WHERE r.room_name IS NOT NULL`,
+    [propertyId, extractionId]
   );
 
   for (const room of result.rows) {
     const canonicalResult = await client.query(
       `INSERT INTO canonical_rooms
          (property_id, internal_room_name, max_guests, max_adults,
-          max_children, max_infants, room_inventory, reference_approved)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE)
-       ON CONFLICT (property_id, internal_room_name) DO NOTHING
+          max_children, max_infants, room_inventory, reference_attributes,
+          reference_approved, approved_by, approved_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, TRUE,
+               'Booking.com extraction', NOW(), NOW())
+       ON CONFLICT (property_id, internal_room_name) DO UPDATE SET
+         max_guests = EXCLUDED.max_guests,
+         max_adults = EXCLUDED.max_adults,
+         max_children = EXCLUDED.max_children,
+         max_infants = EXCLUDED.max_infants,
+         room_inventory = EXCLUDED.room_inventory,
+         reference_attributes = EXCLUDED.reference_attributes,
+         reference_approved = TRUE,
+         approved_by = EXCLUDED.approved_by,
+         approved_at = EXCLUDED.approved_at,
+         updated_at = EXCLUDED.updated_at
        RETURNING canonical_room_id`,
       [
         propertyId,
@@ -85,26 +98,30 @@ async function ensureBookingCanonicalMappings(client, propertyId) {
         room.max_children,
         room.max_infants,
         room.room_inventory,
+        JSON.stringify({
+          source: 'Booking.com',
+          externalRoomId: room.external_room_id,
+          ...(room.extra_attributes || {}),
+        }),
       ]
     );
-    let canonicalRoomId = canonicalResult.rows[0]?.canonical_room_id;
-    if (!canonicalRoomId) {
-      const existing = await client.query(
-        `SELECT canonical_room_id FROM canonical_rooms
-          WHERE property_id = $1 AND internal_room_name = $2`,
-        [propertyId, room.room_name]
-      );
-      canonicalRoomId = existing.rows[0]?.canonical_room_id;
-    }
-    if (!canonicalRoomId) continue;
 
     await client.query(
       `INSERT INTO room_mappings (canonical_room_id, room_id, mapping_method, mapping_status, confidence)
        VALUES ($1, $2, 'AUTO', 'MAPPED', 1)
-       ON CONFLICT (room_id) DO NOTHING`,
-      [canonicalRoomId, room.room_id]
+       ON CONFLICT (room_id) DO UPDATE SET
+         canonical_room_id = EXCLUDED.canonical_room_id,
+         mapping_method = EXCLUDED.mapping_method,
+         mapping_status = EXCLUDED.mapping_status,
+         confidence = EXCLUDED.confidence,
+         updated_at = NOW()`,
+      [canonicalResult.rows[0].canonical_room_id, room.room_id]
     );
   }
+}
+
+async function ensureBookingCanonicalMappings(client, propertyId) {
+  await syncBookingBaseline(client, propertyId);
 }
 
 async function saveComparison(client, canonicalRoomId, attributeName, values, status, referenceValue, scope) {
@@ -515,4 +532,4 @@ async function runComparisons(pool, options = {}) {
   }
 }
 
-module.exports = { runComparisons };
+module.exports = { runComparisons, syncBookingBaseline };
